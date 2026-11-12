@@ -1,0 +1,11 @@
+.env
+backups/
+node_modules/
+*.mp4
+*.webm
+.DS_Store
+Thumbs.db
+
+# Guia de publicação no servidor da Orquestra: traz detalhes internos da infraestrutura,
+# por isso fica só na cópia local e nos documentos do projeto (o repositório é público).
+docs/DEPLOY-VPS.md

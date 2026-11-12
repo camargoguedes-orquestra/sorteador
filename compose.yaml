@@ -1,0 +1,23 @@
+# Sorteador · Fridas Apaixonadas — site estático servido por um Caddy pequeno.
+# Não há banco de dados nem segredo: os dados do sorteio ficam no navegador de quem sorteia.
+#
+# Por padrão a porta abre só dentro do próprio servidor (127.0.0.1:8080).
+# Para mudar endereço/porta, crie um arquivo .env com ENDERECO_INTERNO e PORTA (veja .env.example).
+services:
+    web:
+        image: caddy:2-alpine
+        restart: unless-stopped
+        ports:
+            - '${ENDERECO_INTERNO:-127.0.0.1}:${PORTA:-8080}:3000'
+        volumes:
+            - ./site:/srv:ro
+            - ./Caddyfile:/etc/caddy/Caddyfile:ro
+        read_only: true
+        tmpfs:
+            - /tmp
+            - /data
+            - /config
+        mem_limit: 64m
+        cpus: 0.5
+        security_opt:
+            - no-new-privileges:true

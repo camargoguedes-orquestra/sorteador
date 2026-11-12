@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sorteador · Fridas Apaixonadas</title>
+    <meta name="description" content="Sorteio animado de números com gravação em vídeo — Rifa Beneficente Fridas Apaixonadas.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 28C4 19 2 12 6 7c3-4 8-3 10 1 2-4 7-5 10-1 4 5 2 12-10 21z' fill='%238E1B3A'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+    <header class="topo">
+        <img class="canto canto-esq" alt="" data-flores>
+        <img class="canto canto-dir" alt="" data-flores>
+        <div class="selo"><span id="cabTitulo">Rifa Beneficente</span></div>
+        <div class="fita"><span id="cabNome">Fridas Apaixonadas</span></div>
+        <div class="faixa-verde"><span id="cabSub">Em benefício do Natal das crianças da APAE</span></div>
+        <nav class="abas" aria-label="Etapas">
+            <button type="button" class="aba" data-tela="preparar"><b>1</b> Preparar</button>
+            <button type="button" class="aba" data-tela="sortear"><b>2</b> Sortear</button>
+        </nav>
+    </header>
+
+    <main>
+        <!-- ============ TELA 1: PREPARAR ============ -->
+        <section id="tela-preparar" class="tela">
+            <div class="grade">
+                <article class="cartao">
+                    <h2><span class="coracao">♥</span> Números que participam</h2>
+                    <p class="dica">Informe a sequência dos bilhetes. Pode adicionar mais de um intervalo.</p>
+                    <form id="formIncluir" class="linha-form">
+                        <label>De <input type="number" id="incDe" min="0" inputmode="numeric" required></label>
+                        <label>até <input type="number" id="incAte" min="0" inputmode="numeric" required></label>
+                        <button type="submit" class="botao verde">+ Adicionar intervalo</button>
+                    </form>
+                    <div id="listaInclusoes" class="etiquetas"></div>
+
+                    <h3>Números que ficam de fora</h3>
+                    <p class="dica">Bilhetes não vendidos, por exemplo. Para tirar um número só, preencha apenas o primeiro campo.</p>
+                    <form id="formExcluir" class="linha-form">
+                        <label>De <input type="number" id="excDe" min="0" inputmode="numeric" required></label>
+                        <label>até <input type="number" id="excAte" min="0" inputmode="numeric" placeholder="(opcional)"></label>
+                        <button type="submit" class="botao rosa">− Excluir</button>
+                    </form>
+                    <div id="listaExclusoes" class="etiquetas"></div>
+
+                    <div class="resumo">
+                        <div class="resumo-total"><strong id="totalNumeros">0</strong> <span id="totalRotulo">números no sorteio</span></div>
+                        <div id="faixas" class="etiquetas faixas"></div>
+                    </div>
+                </article>
+
+                <article class="cartao">
+                    <h2><span class="coracao">♥</span> Animação e vídeo</h2>
+                    <label class="campo">
+                        <span>Tempo de embaralhamento: <strong id="tempoValor">5 segundos</strong></span>
+                        <input type="range" id="tempo" min="3" max="30" step="1" value="5">
+                    </label>
+                    <p class="dica" id="tempoInfo"></p>
+
+                    <div class="campo">
+                        <span>Formato do vídeo</span>
+                        <div class="opcoes">
+                            <label class="opcao"><input type="radio" name="formato" value="vertical"> Em pé (celular, WhatsApp, stories)</label>
+                            <label class="opcao"><input type="radio" name="formato" value="horizontal"> Deitado (TV, telão)</label>
+                        </div>
+                    </div>
+
+                    <label class="campo">
+                        <span>Ordem do sorteio</span>
+                        <select id="ordem">
+                            <option value="ultimo-primeiro">Do último prêmio para o 1º (suspense)</option>
+                            <option value="primeiro-ultimo">Do 1º prêmio para o último</option>
+                        </select>
+                    </label>
+
+                    <label class="marcar"><input type="checkbox" id="som"> Som na roleta e na revelação (vai para o vídeo)</label>
+                    <label class="marcar"><input type="checkbox" id="baixarAuto"> Baixar o vídeo sozinho ao fim de cada sorteio</label>
+                    <label class="marcar"><input type="checkbox" id="repetir"> Um mesmo número pode ganhar mais de um prêmio</label>
+
+                    <h3>Textos que aparecem no vídeo</h3>
+                    <label class="campo"><span>Título</span><input type="text" id="txtTitulo" maxlength="40"></label>
+                    <label class="campo"><span>Nome do grupo</span><input type="text" id="txtNome" maxlength="40"></label>
+                    <label class="campo"><span>Frase</span><input type="text" id="txtSub" maxlength="70"></label>
+                </article>
+
+                <article class="cartao largo">
+                    <h2><span class="coracao">♥</span> Prêmios</h2>
+                    <p class="dica">Diga quantos prêmios são, dê um nome e escolha uma foto para cada um. Cada prêmio tem o seu sorteio e o seu vídeo.</p>
+                    <div class="linha-form">
+                        <label>Quantidade de prêmios <input type="number" id="qtdPremios" min="0" max="50" inputmode="numeric"></label>
+                        <button type="button" class="botao verde" id="btnAddPremio">+ Adicionar prêmio</button>
+                    </div>
+                    <div id="listaPremios" class="premios"></div>
+                </article>
+            </div>
+
+            <div class="rodape-acao">
+                <button type="button" class="botao grande" id="btnIrSortear">Tudo pronto — ir para o sorteio ➜</button>
+            </div>
+        </section>
+
+        <!-- ============ TELA 2: SORTEAR ============ -->
+        <section id="tela-sortear" class="tela" hidden>
+            <div class="sorteio">
+                <div class="palco-moldura" id="palcoMoldura">
+                    <canvas id="palco" width="1080" height="1920" aria-label="Palco do sorteio"></canvas>
+                </div>
+
+                <aside class="lateral">
+                    <article class="cartao destaque">
+                        <div class="proximo-rotulo" id="proximoRotulo">Próximo sorteio</div>
+                        <div class="proximo-nome" id="proximoNome">—</div>
+                        <button type="button" class="botao grande" id="btnSortear">Sortear agora</button>
+                        <button type="button" class="botao claro perigo" id="btnAnular" hidden>Anular sorteio</button>
+                        <div class="estado-gravacao" id="estadoGravacao" hidden><span class="bolinha"></span> <span id="estadoTexto">Gravando…</span></div>
+                        <p class="aviso" id="aviso" hidden></p>
+                        <p class="dica"><span id="infoPool"></span> A tecla <kbd>Espaço</kbd> também sorteia.</p>
+                        <button type="button" class="botao claro" id="btnTelaCheia">⛶ Tela cheia</button>
+                    </article>
+
+                    <article class="cartao">
+                        <h2><span class="coracao">♥</span> Resultados</h2>
+                        <div id="listaResultados" class="resultados"></div>
+                        <div class="acoes-resultado">
+                            <button type="button" class="botao claro" id="btnCopiar">Copiar resultado</button>
+                            <button type="button" class="botao claro perigo" id="btnRecomecar" title="Apaga todos os resultados e vídeos; todos os números voltam a concorrer">Anular todos os sorteios</button>
+                        </div>
+                    </article>
+                </aside>
+            </div>
+        </section>
+    </main>
+
+    <footer class="renda">
+        <p>Feito com carinho para as <strong>Fridas Apaixonadas</strong> · Orquestra Sistemas</p>
+    </footer>
+
+    <input type="file" id="arquivoImagem" accept="image/*" hidden>
+
+    <script src="js/arte.js"></script>
+    <script src="js/premios-padrao.js"></script>
+    <script src="js/numeros.js"></script>
+    <script src="js/armazenamento.js"></script>
+    <script src="js/som.js"></script>
+    <script src="js/gravador.js"></script>
+    <script src="js/palco.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

@@ -103,3 +103,14 @@ test('a desaceleração começa em 0, termina em 1 e só avança', () => {
         anterior = p;
     }
 });
+
+test('faixas forjadas (invertidas, negativas ou não inteiras) são recusadas antes de alocar memória', () => {
+    // Ataque: 300 milhões + (-300 milhões) "somavam" 2 e passavam pelo limite de 100.000.
+    assert.throws(() => N.expandir([{ de: 0, ate: 3e8 }, { de: 0, ate: -3e8 }]), /inválida/);
+    assert.throws(() => N.contar([{ de: 10, ate: 5 }]), /inválida/);
+    assert.throws(() => N.contar([{ de: -1, ate: 5 }]), /inválida/);
+    assert.throws(() => N.contar([{ de: 1.5, ate: 5 }]), /inválida/);
+    assert.throws(() => N.contar([{ de: '1', ate: 5 }]), /inválida/);
+    assert.throws(() => N.expandir([{ de: 0, ate: 1e9 }]), /Muitos números/);
+    assert.strictEqual(N.contar([{ de: 1, ate: 1 }]), 1);
+});

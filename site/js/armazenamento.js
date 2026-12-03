@@ -39,53 +39,82 @@
         return bancoPromessa;
     }
 
+    /*
+     * Executa uma operação numa loja do IndexedDB.
+     * Sempre resolve com { ok, valor }: ok = false quando não há banco ou a operação falhou
+     * (por exemplo, espaço cheio). Assim quem chama sabe se o dado ficou mesmo guardado.
+     */
     function operar(loja, modo, acao) {
         return abrir().then(function (db) {
             if (!db) {
-                return acao(null);
+                return { ok: false, valor: undefined };
             }
             return new Promise(function (resolver) {
                 try {
                     var tx = db.transaction(loja, modo);
                     var pedido = acao(tx.objectStore(loja));
                     tx.oncomplete = function () {
-                        resolver(pedido ? pedido.result : undefined);
+                        resolver({ ok: true, valor: pedido ? pedido.result : undefined });
                     };
                     tx.onerror = tx.onabort = function () {
-                        resolver(undefined);
+                        resolver({ ok: false, valor: undefined });
                     };
                 } catch (erro) {
-                    resolver(undefined);
+                    resolver({ ok: false, valor: undefined });
                 }
             });
         });
     }
 
     window.Armazenamento = {
+        // Lê do navegador; se não houver, usa a cópia em memória desta sessão.
         ler: function (loja, chave) {
             return operar(loja, 'readonly', function (s) {
-                return s ? s.get(chave) : null;
-            }).then(function (valor) {
-                return valor === undefined || valor === null ? memoria[loja][chave] : valor;
+                return s.get(chave);
+            }).then(function (r) {
+                return r.valor === undefined || r.valor === null ? memoria[loja][chave] : r.valor;
             });
         },
+        // Grava na memória da sessão e no navegador. Resolve true se ficou guardado no navegador.
         gravar: function (loja, chave, valor) {
             memoria[loja][chave] = valor;
             return operar(loja, 'readwrite', function (s) {
-                return s ? s.put(valor, chave) : null;
+                return s.put(valor, chave);
+            }).then(function (r) {
+                return r.ok;
             });
         },
         apagar: function (loja, chave) {
             delete memoria[loja][chave];
             return operar(loja, 'readwrite', function (s) {
-                return s ? s.delete(chave) : null;
+                return s.delete(chave);
+            }).then(function (r) {
+                return r.ok;
             });
         },
         limpar: function (loja) {
             memoria[loja] = {};
             return operar(loja, 'readwrite', function (s) {
-                return s ? s.clear() : null;
+                return s.clear();
+            }).then(function (r) {
+                return r.ok;
             });
+        },
+        /*
+         * Pede ao navegador para não apagar estes dados sozinho quando o disco ficar cheio
+         * (sem isso, o Chrome pode limpar sites pouco usados). Não mostra pergunta na tela.
+         */
+        persistir: function () {
+            try {
+                if (navigator.storage && navigator.storage.persist) {
+                    return navigator.storage.persist().catch(function () {
+                        return false;
+                    });
+                }
+            } catch (erro) {
+                /* segue sem persistência */
+            }
+            return Promise.resolve(false);
         }
     };
 })();

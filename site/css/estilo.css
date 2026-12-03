@@ -491,6 +491,12 @@ input[type="radio"] {
     color: #9a8578;
     text-decoration: line-through;
 }
+/* Número já sorteado: não concorre de novo, mas não foi "excluído" */
+.faixa-sorteado {
+    background: var(--rosa-claro);
+    color: var(--vinho);
+    border: 1px dashed var(--rosa-forte);
+}
 
 /* ---------- prêmios ---------- */
 
@@ -827,12 +833,692 @@ kbd {
 .renda p {
     margin: 0;
 }
+.renda a {
+    color: var(--vinho);
+    font-weight: 800;
+}
+
+/* ---------- sorteio auditável ---------- */
+
+input[type="datetime-local"] {
+    font: inherit;
+    font-weight: 800;
+    color: var(--texto);
+    background: #fff;
+    border: 2px solid var(--linha);
+    border-radius: 14px;
+    padding: 9px 12px;
+    min-height: 44px;
+}
+.cartao.auditavel {
+    background: linear-gradient(180deg, var(--verde-claro), var(--papel) 60%);
+    outline-color: var(--verde);
+}
+.cartao.auditavel.ativo {
+    outline-style: solid;
+}
+.selo-aud {
+    display: inline-block;
+    vertical-align: middle;
+    font-family: var(--corpo);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--papel);
+    background: var(--verde);
+    border-radius: 999px;
+    padding: 3px 12px;
+    margin-left: 6px;
+}
+.aud-opcoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 22px;
+    align-items: flex-end;
+    margin: 12px 0 4px;
+}
+.aud-opcoes .campo {
+    margin: 0;
+}
+.aud-passos {
+    margin: 16px 0 0;
+    padding-left: 22px;
+    color: var(--texto-suave);
+    font-size: 15px;
+    line-height: 1.5;
+}
+.aud-passos li + li {
+    margin-top: 4px;
+}
+.aud-painel {
+    margin-top: 10px;
+}
+.aud-linha {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    background: #fff;
+    border: 2px solid var(--verde);
+    border-radius: 18px;
+    padding: 12px 16px;
+}
+.aud-cadeado {
+    font-size: 30px;
+}
+.aud-rotulo {
+    font-weight: 800;
+    font-size: 13px;
+    color: var(--verde);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+.aud-hash {
+    display: block;
+    font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 15px;
+    color: var(--vinho);
+    overflow-wrap: anywhere;
+}
+.aud-situacao {
+    margin: 12px 0;
+    font-weight: 800;
+    color: var(--texto);
+}
+.aud-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.aud-acoes .botao {
+    font-size: 15px;
+    padding: 9px 16px;
+}
+.aud-faixa {
+    margin-top: 14px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--verde-claro);
+    color: var(--verde);
+    font-weight: 800;
+    font-size: 14px;
+    text-align: left;
+}
+/* Blocos travados pelo compromisso: continuam legíveis, mas mostram que não mudam mais. */
+[data-trava].travado {
+    position: relative;
+}
+.cartao[data-trava].travado::after {
+    content: "🔒 travado pelo compromisso";
+    position: absolute;
+    top: 14px;
+    right: 20px;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--verde);
+    background: var(--verde-claro);
+    border-radius: 999px;
+    padding: 3px 10px;
+}
+a.botao {
+    display: inline-block;
+    text-decoration: none;
+}
+
+/* ---------- página de verificação ---------- */
+
+.topo-verificar {
+    padding-bottom: 26px;
+}
+.verificar {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    max-width: 920px;
+    margin: 0 auto;
+}
+.ver-dados {
+    margin: 10px 0 14px;
+}
+.ver-dados dt {
+    font-weight: 800;
+    font-size: 13px;
+    color: var(--verde);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-top: 8px;
+}
+.ver-dados dd {
+    margin: 2px 0 0;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+.ver-dados code,
+.ver-detalhe {
+    overflow-wrap: anywhere;
+}
+.ver-arquivos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.ver-arquivo {
+    cursor: pointer;
+}
+.ver-itens {
+    list-style: none;
+    padding: 0;
+    margin: 14px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.ver-item {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    background: #fff;
+    border: 2px solid var(--linha);
+    border-radius: 16px;
+    padding: 10px 14px;
+}
+.ver-situacao {
+    flex: none;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    border-radius: 999px;
+    padding: 3px 10px;
+    min-width: 92px;
+    text-align: center;
+}
+.ver-titulo {
+    font-weight: 800;
+}
+.ver-detalhe {
+    font-size: 14px;
+    color: var(--texto-suave);
+    margin-top: 2px;
+}
+.ver-item.ok .ver-situacao,
+.ver-veredito.ok {
+    background: var(--verde-claro);
+    color: var(--verde);
+}
+.ver-item.erro .ver-situacao,
+.ver-veredito.erro {
+    background: #fde2df;
+    color: #a3312b;
+}
+.ver-item.conferir .ver-situacao,
+.ver-veredito.pendente,
+.ver-item.pendente .ver-situacao {
+    background: #fff4d6;
+    color: #6b4a00;
+}
+.ver-veredito {
+    font-weight: 800;
+    font-size: 18px;
+    border-radius: 16px;
+    padding: 14px 18px;
+    margin-top: 14px;
+}
+.ver-tabela {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    border-radius: 16px;
+    overflow: hidden;
+}
+.ver-tabela th,
+.ver-tabela td {
+    text-align: left;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--linha);
+}
+.ver-tabela th {
+    color: var(--verde);
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.ver-numero {
+    font-family: var(--titulo);
+    font-weight: 900;
+    font-size: 22px;
+    color: var(--vinho);
+}
+
+/* ---------- guarda no servidor (modo auditável) ---------- */
+
+input[type="email"],
+textarea {
+    font: inherit;
+    font-weight: 800;
+    color: var(--texto);
+    background: #fff;
+    border: 2px solid var(--linha);
+    border-radius: 14px;
+    padding: 9px 12px;
+    min-height: 44px;
+    width: 100%;
+}
+textarea {
+    font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 13px;
+    font-weight: 600;
+    resize: vertical;
+}
+input[type="email"]:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+    outline: 3px solid var(--ouro);
+    outline-offset: 2px;
+}
+.opcional {
+    font-style: normal;
+    font-weight: 600;
+    color: var(--texto-suave);
+}
+.aud-nuvem-opcoes {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 4px 22px;
+    align-items: end;
+    padding: 14px 16px 12px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.72);
+    border: 2px solid var(--verde-claro);
+}
+.aud-nuvem-opcoes .campo {
+    margin: 0;
+}
+.aud-nuvem-opcoes .marcar {
+    margin: 0 0 8px;
+    align-items: flex-start;
+}
+.aud-nuvem-opcoes .marcar input {
+    margin-top: 2px;
+}
+.aud-email-nota {
+    display: block;
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--texto-suave);
+}
+.ges-trocar {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 2px dashed var(--linha);
+}
+.ges-trocar .dica {
+    margin: 8px 0 0;
+    font-size: 14px;
+}
+.ges-trocar .aud-gestao {
+    margin-top: 12px;
+}
+.aud-aviso-servidor {
+    grid-column: 1 / -1;
+    margin: 10px 0 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--texto-suave);
+}
+.aud-aviso-servidor b {
+    color: var(--verde);
+}
+.aud-servidor {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0 0 14px;
+}
+.aud-servidor-situacao {
+    font-weight: 800;
+    font-size: 15px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: #fff4d6;
+    color: #6b4a00;
+}
+.aud-servidor-situacao.ok {
+    background: var(--verde-claro);
+    color: #3f5220;
+}
+.aud-servidor-situacao.erro {
+    background: #fde2df;
+    color: #a3312b;
+}
+.aud-gestao {
+    background: #fff;
+    border: 2px solid var(--rosa);
+    border-radius: 18px;
+    padding: 12px 16px 4px;
+}
+.aud-gestao .aud-rotulo {
+    color: var(--vinho);
+}
+.aud-hash.aud-link {
+    font-size: 13px;
+    margin: 4px 0 10px;
+    user-select: all;
+}
+.aud-gestao-dica {
+    margin: 10px 0 8px;
+    font-size: 14px;
+}
+.aud-gestao-dica span {
+    display: block;
+    margin-top: 4px;
+    color: var(--verde);
+    font-weight: 800;
+}
+
+/* Situação do envio do vídeo na linha do resultado: discreta, vira botão quando falha. */
+.nuvem {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    background: none;
+    border: none;
+    border-radius: 999px;
+    padding: 4px 8px;
+    color: var(--texto-suave);
+    cursor: default;
+}
+.nuvem:disabled {
+    opacity: 1;
+}
+.nuvem.ok {
+    color: var(--verde);
+}
+.nuvem.enviando {
+    color: var(--vinho);
+    animation: piscar 1.6s infinite;
+}
+.nuvem.erro {
+    color: #a3312b;
+    background: #fde2df;
+    cursor: pointer;
+}
+.nuvem.erro:hover {
+    text-decoration: underline;
+}
+
+/* ---------- verificação: registro e vídeos do servidor ---------- */
+
+.ver-servidor {
+    font-weight: 800;
+    font-size: 15px;
+    border-radius: 14px;
+    padding: 10px 14px;
+    margin: 0 0 14px;
+}
+.ver-servidor.ok {
+    background: var(--verde-claro);
+    color: #3f5220;
+}
+.ver-servidor.pendente {
+    background: #fff4d6;
+    color: #6b4a00;
+}
+.ver-rolagem {
+    overflow-x: auto;
+    border-radius: 16px;
+}
+.ver-videos td {
+    vertical-align: top;
+    font-size: 14px;
+}
+.ver-sha {
+    font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 12px !important;
+    color: var(--texto-suave);
+    overflow-wrap: anywhere;
+    min-width: 180px;
+}
+.ver-arquivo-nome {
+    overflow-wrap: anywhere;
+    font-weight: 800;
+}
+.ver-selo {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 800;
+    border-radius: 999px;
+    padding: 2px 10px;
+    margin: 0 4px 4px 0;
+    white-space: nowrap;
+}
+.ver-selo.ok {
+    background: var(--verde-claro);
+    color: var(--verde);
+}
+.ver-selo.erro {
+    background: #fde2df;
+    color: #a3312b;
+}
+
+/* ---------- página de gestão ---------- */
+
+.ges-grupo {
+    font-family: var(--escrita);
+    font-size: 34px;
+    line-height: 1.1;
+    color: var(--rosa-forte);
+    margin: 0 0 6px;
+}
+.ver-dados a {
+    color: var(--vinho);
+    overflow-wrap: anywhere;
+}
+.ges-prazos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 10px;
+}
+.ges-prazo {
+    background: #fff;
+    border: 2px solid var(--verde-claro);
+    border-radius: 18px;
+    padding: 12px 16px 14px;
+}
+.ges-prazo-rotulo {
+    font-weight: 800;
+    font-size: 13px;
+    color: var(--verde);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+.ges-prazo-texto {
+    font-weight: 800;
+    margin: 4px 0 10px;
+}
+.ges-barra {
+    height: 10px;
+    border-radius: 999px;
+    background: #f1e7d8;
+    overflow: hidden;
+}
+.ges-barra span {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--verde), #8aa257);
+    transition: width 0.6s ease;
+}
+.ges-prazo.urgente {
+    border-color: var(--rosa);
+}
+.ges-prazo.urgente .ges-barra span {
+    background: linear-gradient(90deg, var(--rosa-forte), var(--rosa));
+}
+.ges-prazo.urgente .ges-prazo-texto {
+    color: var(--vinho);
+}
+.ges-prazo.vencido .ges-prazo-texto {
+    color: var(--texto-suave);
+}
+.ges-videos {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.ges-video {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #fff;
+    border: 2px solid var(--linha);
+    border-radius: 18px;
+    padding: 10px 12px;
+}
+.ges-video-icone {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: var(--rosa-claro);
+    font-size: 22px;
+}
+.ges-video-info {
+    flex: 1;
+    min-width: 0;
+}
+.ges-video-nome {
+    font-weight: 800;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+}
+.ges-video-detalhe {
+    font-size: 13px;
+    color: var(--texto-suave);
+}
+.ges-baixar {
+    flex: none;
+    font-size: 15px;
+    padding: 8px 16px;
+    min-height: 40px;
+}
+.cartao.ges-pagamento {
+    background: linear-gradient(180deg, var(--rosa-claro), var(--papel) 55%);
+    outline-color: var(--rosa-forte);
+}
+.ges-pago {
+    font-weight: 800;
+    font-size: 18px;
+    color: #3f5220;
+    background: var(--verde-claro);
+    border: 2px solid var(--verde);
+    border-radius: 18px;
+    padding: 16px 18px;
+}
+.ges-simulado {
+    text-align: center;
+    background: #fff;
+    border: 3px dashed var(--ouro);
+    border-radius: 20px;
+    padding: 16px 18px 20px;
+}
+.ges-teste-selo {
+    display: inline-block;
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #6b4a00;
+    background: #fff4d6;
+    border-radius: 999px;
+    padding: 3px 14px;
+}
+.ges-simulado .botao.grande {
+    font-size: 21px;
+}
+#brickPagamento.carregando {
+    min-height: 120px;
+    display: grid;
+    place-items: center;
+}
+#brickPagamento.carregando::before {
+    content: "Carregando o formulário do Mercado Pago…";
+    color: var(--texto-suave);
+    font-style: italic;
+}
+.ges-seguro {
+    margin-top: 10px;
+    font-size: 14px;
+}
+.ges-pix {
+    background: #fff;
+    border: 2px solid var(--verde);
+    border-radius: 20px;
+    padding: 6px 18px 16px;
+}
+.ges-pix h3 {
+    margin-top: 12px;
+}
+.ges-pix-corpo {
+    display: flex;
+    gap: 22px;
+    align-items: center;
+}
+#pixQr {
+    flex: none;
+    width: 220px;
+    height: 220px;
+    border-radius: 14px;
+    border: 2px solid var(--linha);
+    image-rendering: pixelated;
+    background: #fff;
+}
+.ges-pix-copia {
+    flex: 1;
+    min-width: 0;
+}
+.ges-pix-copia .campo {
+    margin-top: 0;
+}
+.ges-aguardando {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 14px 0 0;
+    font-weight: 800;
+    color: var(--verde);
+}
+.bolinha-verde {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--verde);
+    animation: piscar 1.2s infinite;
+}
+.ges-mensagem.ok {
+    background: var(--verde-claro);
+    color: #3f5220;
+}
+.ges-mensagem.erro {
+    background: #fde2df;
+    color: #a3312b;
+}
 
 /* ---------- telas menores ---------- */
 
 @media (max-width: 920px) {
     .grade,
     .sorteio {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .aud-nuvem-opcoes {
         grid-template-columns: minmax(0, 1fr);
     }
     .lateral {
@@ -864,11 +1550,36 @@ kbd {
     }
 }
 
+@media (max-width: 640px) {
+    .ges-prazos {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .ges-pix-corpo {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    #pixQr {
+        align-self: center;
+    }
+    .ges-video {
+        flex-wrap: wrap;
+    }
+    .ges-baixar {
+        width: 100%;
+        text-align: center;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .botao {
         transition: none;
     }
-    .bolinha {
+    .bolinha,
+    .bolinha-verde,
+    .nuvem.enviando {
         animation: none;
+    }
+    .ges-barra span {
+        transition: none;
     }
 }

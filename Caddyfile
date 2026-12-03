@@ -1,0 +1,56 @@
+# Caddyfile — contêiner "web": entrega o site estático (pasta site/, montada em /srv) e encaminha
+# /api/* para o contêiner "api" na rede interna do compose. Escuta na porta 3000.
+# O HTTPS fica com o proxy da frente (Caddy/Nginx/Traefik da hospedagem); aqui é só HTTP interno.
+# Atenção: este arquivo vazio deixa o contêiner sem nenhuma porta aberta (o proxy responde 502).
+{
+	# Sem API de administração e sem HTTPS automático (não são usados dentro do contêiner)
+	admin off
+	auto_https off
+	servers {
+		# O proxy da hospedagem fica numa rede privada: confia no X-Forwarded-For que ele envia,
+		# para {client_ip} ser o IP real do visitante (usado no limite de requisições da api)
+		trusted_proxies static private_ranges
+		# Usa o IP mais à direita que não seja de proxy confiável (o atacante não consegue
+		# "escolher" o próprio IP mandando um X-Forwarded-For falso)
+		trusted_proxies_strict
+	}
+}
+
+:3000 {
+	# API do sorteador (auditoria, vídeos e pagamentos)
+	handle /api/* {
+		# Vídeos podem ter até ~60 MB; o próprio servidor confere o limite exato
+		request_body {
+			max_size 70MB
+		}
+		reverse_proxy api:3001 {
+			# Repassa só o IP real do visitante (a api usa o último valor do X-Forwarded-For)
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	# Página de gestão: o formulário de pagamento do Mercado Pago (Payment Brick) executa um
+	# script inline próprio, então só aqui o script-src aceita 'unsafe-inline'. O site não tem
+	# nenhum script inline; o resto do site continua com a política estrita abaixo.
+	@gestao path /gestao.html
+	header @gestao Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://sdk.mercadopago.com https://*.mercadopago.com https://*.mlstatic.com; connect-src 'self' https://*.mercadopago.com https://*.mercadolibre.com https://*.mlstatic.com; frame-src https://*.mercadopago.com https://*.mercadolibre.com; img-src 'self' data: blob: https://*.mlstatic.com https://*.mercadopago.com; style-src 'self' 'unsafe-inline'; font-src 'self' https://*.mlstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+
+	# Site estático
+	handle {
+		root * /srv
+		encode zstd gzip
+		header {
+			# Cabeçalhos de segurança básicos
+			X-Content-Type-Options nosniff
+			Referrer-Policy no-referrer
+			X-Frame-Options SAMEORIGIN
+			# Sempre confere se há versão nova (depois de um "git pull" todos recebem a atualização)
+			Cache-Control "no-cache"
+			# Política de conteúdo: só scripts do próprio site e do Mercado Pago (formulário de
+			# pagamento); conexões só com a própria api, o drand e o Mercado Pago
+			?Content-Security-Policy "default-src 'self'; script-src 'self' https://sdk.mercadopago.com https://*.mercadopago.com https://*.mlstatic.com; connect-src 'self' https://api.drand.sh https://api2.drand.sh https://api3.drand.sh https://drand.cloudflare.com https://sorteador.orquestrasistemas.com.br https://*.mercadopago.com https://*.mercadolibre.com https://*.mlstatic.com; frame-src https://*.mercadopago.com https://*.mercadolibre.com; img-src 'self' data: blob: https://*.mlstatic.com https://*.mercadopago.com; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' https://*.mlstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+			-Server
+		}
+		file_server
+	}
+}

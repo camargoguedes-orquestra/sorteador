@@ -1,23 +1,68 @@
-# Sorteador · Fridas Apaixonadas — site estático servido por um Caddy pequeno.
-# Não há banco de dados nem segredo: os dados do sorteio ficam no navegador de quem sorteia.
+# Sorteador · Fridas Apaixonadas
 #
-# Por padrão a porta abre só dentro do próprio servidor (127.0.0.1:8080).
-# Para mudar endereço/porta, crie um arquivo .env com ENDERECO_INTERNO e PORTA (veja .env.example).
+# Dois serviços:
+#   web  — Caddy pequeno: entrega o site (pasta site/) e encaminha /api/* para o serviço api.
+#   api  — Node.js 22: guarda a auditoria dos sorteios, os vídeos (opcional) e recebe pagamentos.
+#
+# Só a porta do "web" é publicada (por padrão 127.0.0.1:8080); a api fica só na rede interna.
+# Variáveis: copie .env.example para .env e ajuste (o .env nunca vai para o Git).
 services:
     web:
         image: caddy:2-alpine
         restart: unless-stopped
         ports:
+            # Endereço e porta em que o site responde (padrão: só dentro do próprio servidor)
             - '${ENDERECO_INTERNO:-127.0.0.1}:${PORTA:-8080}:3000'
         volumes:
             - ./site:/srv:ro
             - ./Caddyfile:/etc/caddy/Caddyfile:ro
+        depends_on:
+            - api
+        # Caddy sem root (a porta 3000 não precisa de privilégio)
+        user: '1000:1000'
         read_only: true
         tmpfs:
-            - /tmp
-            - /data
-            - /config
+            - /tmp:uid=1000,gid=1000
+            - /data:uid=1000,gid=1000
+            - /config:uid=1000,gid=1000
+        cap_drop:
+            - ALL
         mem_limit: 64m
         cpus: 0.5
         security_opt:
             - no-new-privileges:true
+        logging:
+            driver: json-file
+            options:
+                max-size: '5m'
+                max-file: '3'
+
+    api:
+        build:
+            # O contexto é a raiz: a api reaproveita site/js/auditoria.js (mesmo protocolo do site)
+            context: .
+            dockerfile: servidor/Dockerfile
+        restart: unless-stopped
+        env_file:
+            - path: .env
+              required: false
+        environment:
+            PORTA_API: '3001'
+            DIRETORIO_DADOS: /dados
+        volumes:
+            # Banco SQLite e vídeos guardados (pasta dados/ ao lado deste arquivo; faça backup dela)
+            - ./dados:/dados
+        read_only: true
+        tmpfs:
+            - /tmp
+        cap_drop:
+            - ALL
+        mem_limit: 128m
+        cpus: 0.5
+        security_opt:
+            - no-new-privileges:true
+        logging:
+            driver: json-file
+            options:
+                max-size: '5m'
+                max-file: '3'

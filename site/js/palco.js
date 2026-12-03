@@ -7,7 +7,9 @@
  *   0 ............ ABERTURA ........ mostra o prêmio
  *   ABERTURA ..... +3 .............. contagem regressiva 3, 2, 1
  *   depois ....... +tempo .......... rolos girando (um por dígito) e parando um de cada vez
- *   depois ....... +FESTA .......... número sorteado com festa (fim da gravação)
+ *   depois ....... +FESTA .......... número sorteado com festa
+ *   depois ....... +AUDITORIA ...... (só no sorteio auditável) tela com os dados para conferir
+ *                                    e o QR Code da página de verificação (fim da gravação)
  */
 (function () {
     'use strict';
@@ -15,6 +17,8 @@
     var ABERTURA = 1.2;
     var CONTAGEM = 3;
     var FESTA = 6;
+    var AUDITORIA = 7; // segundos da tela de auditoria no fim do vídeo
+    var TRANSICAO = 0.6; // segundos do esmaecer entre a festa e a tela de auditoria
 
     var COR = {
         creme: '#FBF1E1',
@@ -32,6 +36,7 @@
     var F_TITULO = '"Playfair Display", Georgia, serif';
     var F_ESCRITA = '"Great Vibes", "Brush Script MT", cursive';
     var F_TEXTO = 'Nunito, "Segoe UI", Arial, sans-serif';
+    var F_MONO = '"Cascadia Mono", Consolas, "DejaVu Sans Mono", "Courier New", monospace';
 
     function medidas(formato) {
         if (formato === 'horizontal') {
@@ -43,7 +48,9 @@
                 foto: { x: 120, y: 100, w: 740, h: 700 },
                 rotulo: { cx: 490, y: 742, w: 700, h: 156 },
                 painel: { x: 980, y: 440, w: 800, h: 470 },
-                rodape: { cx: 960, y: 1022 }
+                rodape: { cx: 960, y: 1022 },
+                // Tela de auditoria: dados num cartão à esquerda; QR à direita, abaixo do cabeçalho
+                aud: { cartao: { x: 90, y: 60, w: 800, h: 960 }, dados: { x: 150, y: 100, w: 680 }, qr: { cx: 1380, y: 440, lado: 430 }, legenda: { y: 940 } }
             };
         }
         return {
@@ -54,7 +61,9 @@
             foto: { x: 170, y: 520, w: 740, h: 610 },
             rotulo: { cx: 540, y: 1066, w: 740, h: 164 },
             painel: { x: 130, y: 1290, w: 820, h: 450 },
-            rodape: { cx: 540, y: 1836 }
+            rodape: { cx: 540, y: 1836 },
+            // Tela de auditoria: dados no alto do cartão e QR embaixo
+            aud: { cartao: { x: 90, y: 500, w: 900, h: 1340 }, dados: { x: 150, y: 540, w: 780 }, qr: { cx: 540, y: 1300, lado: 380 }, legenda: { y: 1748 } }
         };
     }
 
@@ -81,7 +90,10 @@
             revelou: false,
             momentoRevelado: 0,
             confetes: [],
-            quadroAnterior: 0
+            quadroAnterior: 0,
+            // Sorteio auditável: { compromisso, rodada, horarioRodada, randomness, posicao, total, url, rodape }
+            auditoria: null,
+            qr: null // { url, modulos: [[bool]] } — QR Code já calculado para a URL atual
         };
 
         // ---------- utilidades de desenho ----------
@@ -471,15 +483,22 @@
         }
 
         function desenharRodape() {
-            if (!st.rodape) {
-                return;
-            }
+            // No sorteio auditável há uma segunda linha (compromisso e rodada) logo abaixo.
+            var linhaAud = st.auditoria && st.auditoria.rodape ? st.auditoria.rodape : '';
+            var y = M.rodape.y - (linhaAud ? 18 : 0);
             ctx.save();
-            ajustarFonte(st.rodape, '600', F_TEXTO, M.W - 420, 30);
             ctx.fillStyle = COR.texto;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(st.rodape, M.rodape.cx, M.rodape.y);
+            if (st.rodape) {
+                ajustarFonte(st.rodape, '600', F_TEXTO, M.W - 420, 30);
+                ctx.fillText(st.rodape, M.rodape.cx, y);
+            }
+            if (linhaAud) {
+                ajustarFonte(linhaAud, '600', F_TEXTO, M.W - 420, 22);
+                ctx.fillStyle = COR.verde;
+                ctx.fillText(linhaAud, M.rodape.cx, y + 34);
+            }
             ctx.restore();
         }
 
@@ -600,6 +619,157 @@
             st.confetes = vivos;
         }
 
+        // ---------- tela de auditoria (fim do vídeo do sorteio auditável) ----------
+
+        // Calcula (uma vez por URL) os módulos do QR Code com a biblioteca embutida.
+        function modulosDoQr(url) {
+            if (st.qr && st.qr.url === url) {
+                return st.qr.modulos;
+            }
+            var modulos = null;
+            try {
+                var q = window.qrcode(0, 'M');
+                q.addData(url);
+                q.make();
+                var n = q.getModuleCount();
+                modulos = [];
+                for (var l = 0; l < n; l++) {
+                    var linha = [];
+                    for (var c = 0; c < n; c++) {
+                        linha.push(q.isDark(l, c));
+                    }
+                    modulos.push(linha);
+                }
+            } catch (erro) {
+                modulos = null; // sem QR: a tela continua com os dados escritos
+            }
+            st.qr = { url: url, modulos: modulos };
+            return modulos;
+        }
+
+        // QR Code num cartão branco com pesponto rosa e um coração no meio (sem atrapalhar a leitura).
+        function desenharQr(cx, y, lado) {
+            var modulos = modulosDoQr(st.auditoria.url);
+            var x = cx - lado / 2;
+            ctx.save();
+            sombra('rgba(75,42,38,.3)', 26, 10);
+            ctx.fillStyle = '#fff';
+            caminhoArredondado(x - 26, y - 26, lado + 52, lado + 52, 40);
+            ctx.fill();
+            semSombra();
+            ctx.strokeStyle = COR.rosaForte;
+            ctx.lineWidth = 3;
+            ctx.setLineDash([12, 9]);
+            caminhoArredondado(x - 14, y - 14, lado + 28, lado + 28, 30);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            if (modulos) {
+                var n = modulos.length;
+                var passo = Math.floor(lado / n);
+                var desloc = (lado - passo * n) / 2;
+                ctx.fillStyle = COR.vinhoEscuro;
+                for (var l = 0; l < n; l++) {
+                    for (var c = 0; c < n; c++) {
+                        if (modulos[l][c]) {
+                            ctx.fillRect(x + desloc + c * passo, y + desloc + l * passo, passo, passo);
+                        }
+                    }
+                }
+            }
+            ctx.restore();
+        }
+
+        // Texto em uma linha, encolhendo até caber.
+        function linha(texto, x, y, larguraMax, peso, familia, maximo, cor, alinhamento) {
+            ctx.save();
+            ajustarFonte(texto, peso, familia, larguraMax, maximo);
+            ctx.fillStyle = cor;
+            ctx.textAlign = alinhamento || 'left';
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillText(texto, x, y);
+            ctx.restore();
+        }
+
+        /*
+         * Bloco com os dados para conferir: número, prêmio, compromisso (hash completo em 4 linhas),
+         * rodada do drand, valor aleatório e posição na sequência. Devolve a altura usada.
+         */
+        function desenharDadosAuditoria(x, y, w, centro) {
+            var a = st.auditoria;
+            var premio = st.premio || {};
+            var meio = x + w / 2;
+            var px = centro ? meio : x;
+            var alin = centro ? 'center' : 'left';
+            var yy = y;
+
+            linha('Confira este sorteio', px, yy + 64, w, '900', F_TITULO, 66, COR.vinho, alin);
+            yy += 84;
+            linha('sorteio auditável', px, yy + 52, w, '400', F_ESCRITA, 60, COR.rosaForte, alin);
+            yy += 82;
+
+            // Faixa com o resultado que este vídeo mostrou
+            var resumo = 'Nº ' + st.texto + '  ·  ' + (premio.rotulo || 'Sorteio') + '  ·  ' + (premio.nome || '');
+            ctx.save();
+            ctx.fillStyle = COR.vinho;
+            caminhoArredondado(x, yy, w, 76, 38);
+            ctx.fill();
+            ctx.restore();
+            linha(resumo, meio, yy + 52, w - 60, '800', F_TEXTO, 38, COR.papel, 'center');
+            yy += 106;
+
+            linha('COMPROMISSO PUBLICADO ANTES DO SORTEIO (SHA-256)', px, yy + 24, w, '800', F_TEXTO, 24, COR.verde, alin);
+            yy += 40;
+            for (var i = 0; i < 4; i++) {
+                var trecho = a.compromisso.slice(i * 16, i * 16 + 16).replace(/(.{4})/g, '$1 ').trim();
+                linha(trecho, px, yy + 40, w, '700', F_MONO, 40, COR.texto, alin);
+                yy += 48;
+            }
+            yy += 18;
+
+            linha('NÚMERO PÚBLICO DO DRAND (QUICKNET)', px, yy + 24, w, '800', F_TEXTO, 24, COR.verde, alin);
+            yy += 40;
+            linha('Rodada ' + a.rodada + '  ·  ' + a.horarioRodada, px, yy + 36, w, '800', F_TEXTO, 34, COR.texto, alin);
+            yy += 50;
+            linha('Valor: ' + a.randomness.slice(0, 16) + '…' + a.randomness.slice(-8), px, yy + 34, w, '700', F_MONO, 32, COR.texto, alin);
+            yy += 58;
+
+            linha('Posição ' + a.posicao + ' da sequência de ' + a.total + ' números calculada a partir deles', px, yy + 30, w, '600', F_TEXTO, 30, COR.texto, alin);
+            yy += 46;
+            return yy - y;
+        }
+
+        function desenharTelaAuditoria(opacidade) {
+            var A = M.aud;
+            ctx.save();
+            ctx.globalAlpha = opacidade;
+            desenharFundo();
+            var horizontal = M.W > M.H;
+            // No formato deitado o cabeçalho fica à direita, como na cena do sorteio.
+            desenharCabecalho();
+
+            // Cartão de papel com pesponto (mesmo acabamento da foto do prêmio)
+            var k = A.cartao;
+            sombra('rgba(75,42,38,.3)', 34, 14);
+            ctx.fillStyle = COR.papel;
+            caminhoArredondado(k.x, k.y, k.w, k.h, 54);
+            ctx.fill();
+            semSombra();
+            ctx.strokeStyle = 'rgba(232,113,138,.6)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([14, 10]);
+            caminhoArredondado(k.x + 14, k.y + 14, k.w - 28, k.h - 28, 42);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Dados escritos no cartão; QR com a legenda (no deitado, o QR fica à direita, sob o cabeçalho)
+            desenharDadosAuditoria(A.dados.x, A.dados.y, A.dados.w, !horizontal);
+            desenharQr(A.qr.cx, A.qr.y, A.qr.lado);
+            var larguraLegenda = horizontal ? 820 : k.w - 120;
+            linha('Aponte a câmera do celular para conferir', A.qr.cx, A.legenda.y, larguraLegenda, '800', F_TEXTO, 34, COR.vinho, 'center');
+            linha(st.auditoria.urlCurta, A.qr.cx, A.legenda.y + 46, larguraLegenda, '600', F_TEXTO, 26, COR.texto, 'center');
+            ctx.restore();
+        }
+
         // ---------- quadro a quadro ----------
 
         function desenhar() {
@@ -641,7 +811,13 @@
                 desenharConfetes(dt, agora);
             }
 
-            if (st.fase === 'sorteio' && t >= fimDoGiro + FESTA) {
+            // Sorteio auditável: depois da festa, esmaece para a tela com os dados e o QR Code.
+            var duracaoAud = st.auditoria ? AUDITORIA : 0;
+            if (st.fase === 'sorteio' && duracaoAud && t >= fimDoGiro + FESTA) {
+                desenharTelaAuditoria(Math.min(1, (t - fimDoGiro - FESTA) / TRANSICAO));
+            }
+
+            if (st.fase === 'sorteio' && t >= fimDoGiro + FESTA + duracaoAud) {
                 st.fase = 'resultado';
                 st.revelou = false;
                 var aoFim = st.ganchos.aoFim;
@@ -665,6 +841,10 @@
             configurar: function (opcoes) {
                 if (opcoes.textos) {
                     st.textos = opcoes.textos;
+                }
+                // Dados do sorteio auditável (ou null). Só muda fora de um sorteio em andamento.
+                if (opcoes.auditoria !== undefined && st.fase !== 'sorteio') {
+                    st.auditoria = opcoes.auditoria;
                 }
                 if (opcoes.formato && st.fase !== 'sorteio') {
                     M = medidas(opcoes.formato);
@@ -707,6 +887,9 @@
                 st.tempo = pedido.tempo;
                 st.rodape = pedido.rodape || '';
                 st.ganchos = pedido;
+                if (pedido.auditoria !== undefined) {
+                    st.auditoria = pedido.auditoria;
+                }
                 st.segundoAnunciado = -1;
                 prepararRolos();
                 st.largou = false;
@@ -725,8 +908,8 @@
             emSorteio: function () {
                 return st.fase === 'sorteio';
             },
-            duracaoTotal: function (tempo) {
-                return ABERTURA + CONTAGEM + tempo + FESTA;
+            duracaoTotal: function (tempo, auditavel) {
+                return ABERTURA + CONTAGEM + tempo + FESTA + (auditavel ? AUDITORIA : 0);
             }
         };
     }

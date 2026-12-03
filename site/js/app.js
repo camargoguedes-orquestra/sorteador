@@ -199,35 +199,53 @@
         var dentro = faixasDoSorteio();
         var total = N.contar(dentro);
         $('totalNumeros').textContent = total.toLocaleString('pt-BR');
-        $('totalRotulo').textContent = plural(total, 'número no sorteio', 'números no sorteio');
 
-        // Linha do tempo: faixas que participam e, riscadas, as que ficaram de fora.
-        var fora = N.faixasParticipantes(estado.inclusoes, dentro);
-        var todas = dentro
-            .map(function (f) {
-                return { de: f.de, ate: f.ate, dentro: true };
-            })
-            .concat(
-                fora.map(function (f) {
-                    return { de: f.de, ate: f.ate, dentro: false };
-                })
-            )
+        /*
+         * Linha do tempo com três situações, cada uma com o seu visual:
+         *   - participa (verde);
+         *   - de fora, porque foi excluída de propósito (riscada);
+         *   - já sorteada (selo "✓"): sem a opção "mesmo número pode ganhar mais de um prêmio",
+         *     quem já ganhou não concorre de novo — antes aparecia igual a "excluído" e confundia.
+         */
+        var semExcluidos = N.faixasParticipantes(estado.inclusoes, estado.exclusoes);
+        var excluidas = N.faixasParticipantes(estado.inclusoes, semExcluidos);
+        var sorteadas = N.faixasParticipantes(semExcluidos, dentro);
+        var qtdSorteados = N.contar(sorteadas);
+        $('totalRotulo').textContent =
+            plural(total, 'número no sorteio', 'números no sorteio') +
+            (qtdSorteados ? ' · ' + qtdSorteados + ' ' + plural(qtdSorteados, 'já sorteado', 'já sorteados') : '');
+
+        function marcar(lista, tipo) {
+            return lista.map(function (f) {
+                return { de: f.de, ate: f.ate, tipo: tipo };
+            });
+        }
+        var todas = marcar(dentro, 'dentro')
+            .concat(marcar(excluidas, 'fora'), marcar(sorteadas, 'sorteado'))
             .sort(function (a, b) {
                 return a.de - b.de;
             });
+        var visual = {
+            dentro: { classe: 'faixa-dentro', titulo: 'Participa do sorteio' },
+            fora: { classe: 'faixa-fora', titulo: 'Fora do sorteio (você excluiu)' },
+            sorteado: { classe: 'faixa-sorteado', titulo: 'Já sorteado: não concorre de novo (anule o resultado para ele voltar)' }
+        };
         var faixas = $('faixas');
         limpar(faixas);
         todas.slice(0, 80).forEach(function (f) {
             faixas.appendChild(
                 el('span', {
-                    class: 'etiqueta ' + (f.dentro ? 'faixa-dentro' : 'faixa-fora'),
-                    text: N.textoFaixa(f),
-                    title: f.dentro ? 'Participa do sorteio' : 'Fora do sorteio'
+                    class: 'etiqueta ' + visual[f.tipo].classe,
+                    text: (f.tipo === 'sorteado' ? '✓ ' : '') + N.textoFaixa(f),
+                    title: visual[f.tipo].titulo
                 })
             );
         });
         if (todas.length > 80) {
             faixas.appendChild(el('span', { class: 'vazio', text: '… e mais ' + (todas.length - 80) + ' faixas' }));
+        }
+        if (qtdSorteados) {
+            faixas.appendChild(el('span', { class: 'vazio', text: 'Números com ✓ já foram sorteados e não concorrem de novo.' }));
         }
         desenharInfoTempo(total);
     }

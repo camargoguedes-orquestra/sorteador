@@ -491,6 +491,12 @@ input[type="radio"] {
     color: #9a8578;
     text-decoration: line-through;
 }
+/* Número já sorteado: não concorre de novo, mas não foi "excluído" */
+.faixa-sorteado {
+    background: var(--rosa-claro);
+    color: var(--vinho);
+    border: 1px dashed var(--rosa-forte);
+}
 
 /* ---------- prêmios ---------- */
 

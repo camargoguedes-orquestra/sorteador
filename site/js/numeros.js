@@ -117,8 +117,20 @@
         return saida;
     }
 
+    /*
+     * Confere uma faixa vinda de fora (ex.: manifesto de um pacote de auditoria): inteiros seguros,
+     * sem negativos e com "de <= até". Sem isso, uma faixa invertida (de > até) daria contagem
+     * negativa, "enganaria" o limite de números e o expandir tentaria criar milhões de itens.
+     */
+    function conferirFaixa(f) {
+        if (!f || !Number.isSafeInteger(f.de) || !Number.isSafeInteger(f.ate) || f.de < 0 || f.de > f.ate) {
+            throw new Error('Faixa de números inválida');
+        }
+    }
+
     function contar(faixas) {
         return faixas.reduce(function (soma, f) {
+            conferirFaixa(f);
             return soma + (f.ate - f.de + 1);
         }, 0);
     }

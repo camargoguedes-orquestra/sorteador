@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Conferir sorteio · Sorteador</title>
+    <meta name="description" content="Confira um sorteio auditável: compromisso, número público do drand e sequência sorteada.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 28C4 19 2 12 6 7c3-4 8-3 10 1 2-4 7-5 10-1 4 5 2 12-10 21z' fill='%238E1B3A'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body class="pagina-verificar">
+    <header class="topo topo-verificar">
+        <img class="canto canto-esq" alt="" data-flores>
+        <img class="canto canto-dir" alt="" data-flores>
+        <div class="selo"><span>Conferir sorteio</span></div>
+        <div class="fita"><span>sorteio auditável</span></div>
+    </header>
+
+    <main class="verificar">
+        <!-- Passo 1: o que veio pelo QR Code (compromisso e rodada) -->
+        <article class="cartao" id="cartaoQr" hidden>
+            <h2><span class="coracao">♥</span> Sorteio deste vídeo</h2>
+            <dl class="ver-dados">
+                <dt>Compromisso (SHA-256)</dt>
+                <dd><code id="qrHash"></code></dd>
+                <dt>Número público usado</dt>
+                <dd id="qrRodada"></dd>
+            </dl>
+            <ul class="ver-itens" id="qrItens"></ul>
+            <p class="dica">
+                <b>Confira você mesmo:</b> o organizador publicou este mesmo compromisso no grupo <b>antes</b> do horário acima?
+                Se sim, a configuração do sorteio foi lacrada antes de alguém poder conhecer o número público.
+                Quando o sorteio foi registrado no servidor do Sorteador, o horário desse registro também aparece aqui.
+            </p>
+        </article>
+
+        <!-- Passo 2: pacote de auditoria -->
+        <article class="cartao">
+            <h2><span class="coracao">♥</span> Conferência completa</h2>
+            <p class="dica">
+                Se o sorteio foi registrado no servidor do Sorteador, o <b>pacote de auditoria</b> é buscado sozinho.
+                Senão, carregue o arquivo <code>auditoria-sorteio-….json</code> que o organizador compartilhou.
+                Esta página refaz todas as contas aqui no seu navegador, e os vídeos que você carregar não são enviados a lugar nenhum:
+                só o código (SHA-256) de cada um é calculado, para conferir que não foram editados.
+            </p>
+            <p class="ver-servidor" id="servidorSituacao" hidden></p>
+            <div class="ver-arquivos">
+                <label class="botao verde ver-arquivo">
+                    Escolher o pacote (.json)
+                    <input type="file" id="arquivoPacote" accept=".json,application/json" hidden>
+                </label>
+                <label class="botao claro ver-arquivo">
+                    Vídeos (opcional)
+                    <input type="file" id="arquivosVideo" accept="video/*" multiple hidden>
+                </label>
+            </div>
+            <p class="dica" id="nomesArquivos"></p>
+            <div id="resultadoVerificacao" hidden>
+                <div class="ver-veredito" id="veredito"></div>
+                <ul class="ver-itens" id="itensVerificacao"></ul>
+                <h3>Resultado que vale</h3>
+                <div id="tabelaResultados"></div>
+                <h3>Sequência calculada</h3>
+                <p class="dica" id="textoSequencia"></p>
+                <div id="videosServidor" hidden></div>
+            </div>
+        </article>
+
+        <article class="cartao">
+            <h2><span class="coracao">♥</span> Como funciona</h2>
+            <ol class="aud-passos">
+                <li><b>Compromisso.</b> Antes do sorteio, o sistema transforma números, prêmios, ordem e regras num código (SHA-256). Mudar qualquer detalhe muda o código inteiro. Esse código é publicado.</li>
+                <li><b>Número público.</b> Na hora marcada, a rede <a href="https://drand.love" target="_blank" rel="noopener">drand</a> (várias universidades e empresas, a “League of Entropy”) publica um número aleatório assinado. Ninguém o conhece antes — nem o organizador.</li>
+                <li><b>Conta reprodutível.</b> A sequência de números sorteados é calculada a partir do compromisso e do número público, sempre do mesmo jeito. Esta página refaz a conta.</li>
+                <li><b>Vídeos.</b> O código (SHA-256) de cada vídeo original fica registrado; um vídeo editado ou convertido tem outro código.</li>
+            </ol>
+            <p class="dica">
+                Limites: a prova depende de o compromisso ter sido publicado <b>antes</b> do horário do número público (registro no servidor do Sorteador ou mensagem no grupo) e de os bilhetes
+                vendidos estarem todos entre os números que participaram (confira as faixas no resultado acima).
+            </p>
+        </article>
+    </main>
+
+    <footer class="renda">
+        <p>Sorteador · Orquestra Sistemas · <a href="./">abrir o sorteador</a></p>
+    </footer>
+
+    <script src="js/arte.js"></script>
+    <script src="js/vendor/bls-drand.js"></script>
+    <script src="js/numeros.js"></script>
+    <script src="js/auditoria.js"></script>
+    <script src="js/servidor.js"></script>
+    <script src="js/verificar.js"></script>
+</body>
+</html>

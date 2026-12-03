@@ -1,0 +1,9 @@
+# Contexto da imagem da API (o build parte da raiz do projeto): só o necessário.
+*
+!servidor/
+servidor/node_modules
+servidor/testes
+servidor/Dockerfile*
+!site/js/auditoria.js
+!site/js/numeros.js
+!site/js/vendor/bls-drand.js

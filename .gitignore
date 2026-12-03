@@ -1,4 +1,12 @@
+# Segredos e dados locais (nunca vão para o GitHub — o repositório é público)
 .env
+.env.*
+*.env
+!.env.example
+dados/
+*.db
+*.db-wal
+*.db-shm
 backups/
 node_modules/
 *.mp4
@@ -6,6 +14,15 @@ node_modules/
 .DS_Store
 Thumbs.db
 
+# Arquivos de trabalho que ficam só na cópia local
+Claude outputs/
+indicacao_GPT/
+indicacao_gpt/
+
 # Guia de publicação no servidor da Orquestra: traz detalhes internos da infraestrutura,
 # por isso fica só na cópia local e nos documentos do projeto (o repositório é público).
 docs/DEPLOY-VPS.md
+
+# Correio central (infraestrutura compartilhada, com segredos) — nunca vai para o GitHub
+_correio-central/
+_publicacao-vps/

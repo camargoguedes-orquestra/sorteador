@@ -6,6 +6,8 @@
     'use strict';
 
     var N = window.Numeros;
+    var A = window.Auditoria;
+    var S = window.Servidor;
     var $ = function (id) {
         return document.getElementById(id);
     };
@@ -31,9 +33,22 @@
                 ordem: 'ultimo-primeiro',
                 som: true,
                 baixarAuto: true,
-                repetir: false
+                repetir: false,
+                auditavel: false, // sorteio auditável (compromisso + número público do drand)
+                suplentes: 5, // números extras comprometidos para substituir bilhetes anulados
+                emailGestao: '', // e-mail opcional para receber o link de gestão (só no modo auditável)
+                guardarVideos: false // enviar os vídeos para o servidor (só no modo auditável)
             },
-            resultados: []
+            resultados: [],
+            // Sorteio auditável em andamento (null quando não há compromisso):
+            // { manifesto, canonico, hash, rodada, beacon, sequencia, proximoIndice, fila, eventos }
+            auditoria: null,
+            // Sorteios auditáveis já encerrados (pacotes completos, para baixar de novo)
+            auditoriasEncerradas: [],
+            // Registro de cada compromisso no servidor, por hash do compromisso:
+            // { token, email, guardarVideos, registradoEm, antesDaRodada, videosExpiram, auditoriaExpira,
+            //   enviado (assinatura do último pacote aceito), erro, erroFixo, videos: { sha256: { situacao, erro } } }
+            nuvem: {}
         };
     }
 
@@ -47,16 +62,26 @@
     var confirmandoAnular = null;
     var alvoImagem = null;
     var salvarAgendado = null;
+    var filaEventos = Promise.resolve(); // grava os eventos de auditoria um de cada vez, em ordem
+    var buscandoBeacon = false;
+    var proximaBuscaBeacon = 0; // horário (ms) da próxima tentativa de buscar o número público
+    var falhasBeacon = 0;
 
     function novoId() {
         return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     }
 
+    // Salva com uma pequena espera (junta várias mudanças seguidas, como digitação).
     function salvar() {
         clearTimeout(salvarAgendado);
-        salvarAgendado = setTimeout(function () {
-            window.Armazenamento.gravar('estado', 'atual', estado);
-        }, 250);
+        salvarAgendado = setTimeout(salvarAgora, 250);
+    }
+
+    // Salva na hora: usado quando um resultado é revelado e nos eventos de auditoria.
+    function salvarAgora() {
+        clearTimeout(salvarAgendado);
+        salvarAgendado = null;
+        return window.Armazenamento.gravar('estado', 'atual', estado);
     }
 
     // ---------- utilidades ----------
@@ -372,6 +397,8 @@
         $('txtTitulo').value = estado.textos.titulo;
         $('txtNome').value = estado.textos.nome;
         $('txtSub').value = estado.textos.subtitulo;
+        $('audEmail').value = o.emailGestao || '';
+        $('audGuardarVideos').checked = !!o.guardarVideos;
     }
 
     function desenharCabecalho() {
@@ -380,6 +407,844 @@
         $('cabNome').parentNode.hidden = !estado.textos.nome;
         $('cabSub').textContent = estado.textos.subtitulo;
         $('cabSub').parentNode.hidden = !estado.textos.subtitulo;
+    }
+
+    // ---------- sorteio auditável ----------
+
+    function auditando() {
+        return !!estado.auditoria;
+    }
+
+    // Endereço público da página de verificação (o QR Code do vídeo aponta para ele).
+    function baseDoSite() {
+        if (/^https?:$/.test(location.protocol)) {
+            return location.origin + location.pathname.replace(/[^/]*$/, '');
+        }
+        return 'https://sorteador.orquestrasistemas.com.br/'; // aberto direto do disco
+    }
+
+    function urlVerificacao(aud) {
+        return baseDoSite() + 'verificar.html#c=' + aud.hash + '&r=' + aud.rodada;
+    }
+
+    function horarioLocal(ms, comData) {
+        var d = new Date(ms);
+        var dois = function (v) {
+            return (v < 10 ? '0' : '') + v;
+        };
+        var hora = dois(d.getHours()) + ':' + dois(d.getMinutes()) + ':' + dois(d.getSeconds());
+        return comData ? dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + hora : hora;
+    }
+
+    function duracaoTexto(ms) {
+        var s = Math.max(0, Math.ceil(ms / 1000));
+        var h = Math.floor(s / 3600);
+        var m = Math.floor((s % 3600) / 60);
+        var seg = s % 60;
+        var dois = function (v) {
+            return (v < 10 ? '0' : '') + v;
+        };
+        return (h ? h + 'h' + dois(m) + 'min' : dois(m) + ':' + dois(seg));
+    }
+
+    // Registra um evento na corrente de auditoria (em ordem, um de cada vez) e salva na hora.
+    function registrarEvento(tipo, dados) {
+        filaEventos = filaEventos
+            .then(function () {
+                var aud = estado.auditoria;
+                if (!aud) {
+                    return null;
+                }
+                return A.novoEvento(aud.eventos, aud.hash, tipo, dados).then(function (ev) {
+                    if (estado.auditoria === aud) {
+                        aud.eventos.push(ev);
+                        agendarSincronia(aud.hash); // manda o pacote atualizado para o servidor (em segundo plano)
+                        return salvarAgora();
+                    }
+                    return null;
+                });
+            })
+            .catch(function (erro) {
+                avisar('Não consegui registrar o evento de auditoria: ' + erro.message);
+            });
+        return filaEventos;
+    }
+
+    // Prêmios na ordem em que serão sorteados (é essa a ordem que vai para o compromisso).
+    function premiosNaOrdemDoSorteio() {
+        var lista = estado.premios.map(function (p, i) {
+            return { ref: p.id, posicao: rotuloDoPremio(i), nome: p.nome || 'Prêmio surpresa' };
+        });
+        return estado.opcoes.ordem === 'ultimo-primeiro' ? lista.reverse() : lista;
+    }
+
+    // Valor padrão do campo de horário: daqui a 5 minutos, no formato do datetime-local.
+    function horarioPadrao() {
+        var d = new Date(Date.now() + 5 * 60000);
+        d.setSeconds(0, 0);
+        var dois = function (v) {
+            return (v < 10 ? '0' : '') + v;
+        };
+        return d.getFullYear() + '-' + dois(d.getMonth() + 1) + '-' + dois(d.getDate()) + 'T' + dois(d.getHours()) + ':' + dois(d.getMinutes()) + ':00';
+    }
+
+    function avisoPreparar(texto) {
+        var sit = $('audSituacao');
+        sit.textContent = texto;
+        $('audPainel').hidden = false;
+    }
+
+    // Gera e guarda o compromisso. A partir daqui a configuração que decide o resultado fica travada.
+    function gerarCompromisso() {
+        var botao = $('btnComprometer');
+        var erro = null;
+        var total = N.contar(faixasDoSorteio());
+        var horario = new Date($('audHorario').value).getTime();
+        var email = String(estado.opcoes.emailGestao || '').trim();
+        if (email && !EMAIL_VALIDO.test(email)) {
+            erro = 'O e-mail para receber o link de gestão parece incompleto. Corrija ou deixe em branco.';
+        } else if (estado.resultados.length) {
+            erro = 'Já existem resultados (talvez de teste). Use “Anular todos os sorteios” na tela Sortear antes de gerar o compromisso.';
+        } else if (!estado.premios.length) {
+            erro = 'O sorteio auditável precisa de pelo menos um prêmio cadastrado.';
+        } else if (!total) {
+            erro = 'Não há números participando.';
+        } else if (!estado.opcoes.repetir && total < estado.premios.length) {
+            erro = 'Há mais prêmios (' + estado.premios.length + ') do que números participando (' + total + ').';
+        } else if (!isFinite(horario) || horario < Date.now() + A.FOLGA_MINIMA_SEGUNDOS * 1000) {
+            erro = 'Escolha um horário pelo menos ' + A.FOLGA_MINIMA_SEGUNDOS + ' segundos no futuro — é o tempo para publicar o compromisso antes do número público sair.';
+        }
+        if (erro) {
+            window.alert(erro);
+            return;
+        }
+        var rodada = A.rodadaEm(horario);
+        botao.disabled = true;
+        botao.textContent = 'Conferindo com o drand…';
+        // Confere no próprio drand que a rodada ainda não saiu (não confia só no relógio do computador).
+        A.rodadaAtual()
+            .then(function (atual) {
+                if (rodada <= atual + Math.ceil(A.FOLGA_MINIMA_SEGUNDOS / A.DRAND.periodo)) {
+                    throw new Error('Esse horário já passou ou está perto demais pelo relógio do drand. Confira o relógio do computador e escolha um horário mais à frente.');
+                }
+                var manifesto = A.montarManifesto({
+                    textos: estado.textos,
+                    faixasParticipantes: faixasDoSorteio(),
+                    digitos: digitosDoSorteio(),
+                    premiosNaOrdem: premiosNaOrdemDoSorteio(),
+                    suplentes: Math.max(0, Math.min(50, Math.trunc(estado.opcoes.suplentes) || 0)),
+                    repetir: estado.opcoes.repetir,
+                    rodada: rodada
+                });
+                return A.comprometer(manifesto).then(function (c) {
+                    estado.auditoria = {
+                        manifesto: manifesto,
+                        canonico: c.canonico,
+                        hash: c.hash,
+                        rodada: rodada,
+                        beacon: null,
+                        sequencia: null,
+                        proximoIndice: 0,
+                        fila: manifesto.premios.map(function (pr) {
+                            return pr.ordem_sorteio;
+                        }),
+                        eventos: []
+                    };
+                    // Chave do sorteio no servidor: o token fica só aqui e no link de gestão.
+                    estado.nuvem[c.hash] = {
+                        token: S.gerarToken(),
+                        email: email,
+                        guardarVideos: !!estado.opcoes.guardarVideos,
+                        registradoEm: null,
+                        enviado: null,
+                        erro: null,
+                        erroFixo: null,
+                        videos: {}
+                    };
+                    selecionadoId = null;
+                    exibindoId = null;
+                    registrarEvento('compromisso', { id_sorteio: manifesto.id_sorteio, compromisso_sha256: c.hash, rodada: rodada });
+                    mudou();
+                });
+            })
+            .catch(function (e) {
+                window.alert('Não foi possível gerar o compromisso: ' + e.message);
+            })
+            .then(function () {
+                botao.disabled = false;
+                botao.textContent = '🔒 Gerar o compromisso';
+            });
+    }
+
+    // Antes da rodada sair, ainda dá para desistir (nada foi sorteado). Fica arquivado.
+    function desistirCompromisso() {
+        var aud = estado.auditoria;
+        if (!aud || aud.beacon || Date.now() >= A.horarioDaRodada(aud.rodada)) {
+            return;
+        }
+        if (!window.confirm('Desistir deste compromisso? Se você já publicou a mensagem no grupo, avise que este compromisso foi cancelado antes do sorteio.')) {
+            return;
+        }
+        registrarEvento('desistencia', { motivo: 'cancelado antes da rodada' }).then(function () {
+            arquivarAuditoria();
+            mudou();
+        });
+    }
+
+    function arquivarAuditoria() {
+        if (estado.auditoria) {
+            estado.auditoriasEncerradas.push(A.montarPacote(estado.auditoria));
+        }
+        estado.auditoria = null;
+        buscandoBeacon = false;
+        falhasBeacon = 0;
+    }
+
+    function baixarPacote() {
+        var aud = estado.auditoria;
+        var pacote = aud ? A.montarPacote(aud) : estado.auditoriasEncerradas[estado.auditoriasEncerradas.length - 1];
+        if (!pacote) {
+            return;
+        }
+        var id = JSON.parse(pacote.manifesto_canonico).id_sorteio.slice(0, 8);
+        baixarBlob(new Blob([JSON.stringify(pacote, null, 2)], { type: 'application/json' }), 'auditoria-sorteio-' + id + '.json');
+    }
+
+    // Mensagem pronta para publicar no grupo ANTES do número público sair.
+    function mensagemCompromisso() {
+        var aud = estado.auditoria;
+        var m = aud.manifesto;
+        var cab = [m.textos.titulo, m.textos.grupo].filter(Boolean).join(' — ');
+        return [
+            '🔒 Sorteio auditável' + (cab ? ' · ' + cab : ''),
+            '',
+            'Compromisso (SHA-256):',
+            aud.hash,
+            '',
+            'O resultado vai sair do número público do drand (rodada ' + aud.rodada + '), que só é sorteado em ' + horarioLocal(A.horarioDaRodada(aud.rodada), true) + '.',
+            m.numeros.total.toLocaleString('pt-BR') + ' números concorrendo · ' + m.premios.length + ' ' + plural(m.premios.length, 'prêmio', 'prêmios') + ' · ' + m.suplentes + ' ' + plural(m.suplentes, 'suplente', 'suplentes') + '.',
+            linhaRegistroServidor(aud),
+            '',
+            'Guarde esta mensagem. Depois do sorteio, qualquer pessoa pode conferir em:',
+            urlVerificacao(aud)
+        ]
+            .filter(function (linha) {
+                return linha !== null;
+            })
+            .join('\n');
+    }
+
+    // Linha da mensagem do grupo sobre o registro no servidor (null quando ainda não houve registro).
+    function linhaRegistroServidor(aud) {
+        var reg = estado.nuvem[aud.hash];
+        if (!reg || !reg.registradoEm) {
+            return null;
+        }
+        return '☁ Compromisso registrado no servidor do Sorteador às ' + horarioLocal(Date.parse(reg.registradoEm)) + (reg.antesDaRodada ? ', antes do número público.' : '.');
+    }
+
+    // ---------- guarda no servidor (só no modo auditável) ----------
+
+    /*
+     * O compromisso é registrado no servidor assim que é gerado; cada evento novo (e o número público)
+     * sobe logo depois, e os vídeos sobem em segundo plano se a pessoa marcou "guardar no servidor".
+     * Nada disso trava o sorteio: sem internet, tudo continua funcionando aqui e o sistema tenta de
+     * novo com espera crescente. O que falta enviar é deduzido do estado salvo, então nada se perde
+     * se a página for fechada — ao abrir de novo, o envio continua.
+     */
+
+    var EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    var configServidor = { preco: 19.9, dias_videos_gratis: 5, dias_videos_pagos: 365, dias_auditoria: 365 };
+    var buscandoConfig = false;
+    var sincronias = {}; // por compromisso: { relogio, ocupado, pendente, falhas }
+    var progressoVideos = {}; // sha256 → fração já enviada (0 a 1)
+
+    function dinheiro(valor) {
+        return 'R$ ' + Number(valor).toFixed(2).replace('.', ',');
+    }
+
+    function periodoTexto(dias) {
+        if (dias % 365 === 0) {
+            var anos = dias / 365;
+            return anos + ' ' + plural(anos, 'ano', 'anos');
+        }
+        return dias + ' ' + plural(dias, 'dia', 'dias');
+    }
+
+    function dataCurta(iso) {
+        return dataHora(iso).data;
+    }
+
+    // Preço e prazos vêm do servidor quando possível (sem internet, ficam os valores padrão).
+    function carregarConfigServidor() {
+        if (buscandoConfig || configServidor.doServidor) {
+            return;
+        }
+        buscandoConfig = true;
+        S.config()
+            .then(function (c) {
+                ['preco', 'dias_videos_gratis', 'dias_videos_pagos', 'dias_auditoria'].forEach(function (chave) {
+                    if (typeof c[chave] === 'number' && c[chave] > 0) {
+                        configServidor[chave] = c[chave];
+                    }
+                });
+                configServidor.indisponivel = c.modo_pagamento === 'indisponivel';
+                configServidor.doServidor = true;
+                desenharTextosServidor();
+            })
+            .catch(function () {
+                /* fica o padrão; tenta de novo quando o modo auditável for ligado outra vez */
+            })
+            .then(function () {
+                buscandoConfig = false;
+            });
+    }
+
+    function desenharTextosServidor() {
+        var c = configServidor;
+        $('audGuardarTexto').textContent =
+            'Guardar os vídeos no servidor (' + c.dias_videos_gratis + ' ' + plural(c.dias_videos_gratis, 'dia grátis', 'dias grátis') +
+            (c.indisponivel
+                ? '; a renovação paga está temporariamente indisponível)'
+                : '; depois ' + dinheiro(c.preco) + ' para manter por ' + periodoTexto(c.dias_videos_pagos) + ')');
+        $('audDiasAuditoria').textContent = periodoTexto(c.dias_auditoria);
+    }
+
+    // Pacote atual de um compromisso (em andamento ou já encerrado).
+    function pacoteDoCompromisso(hash) {
+        if (estado.auditoria && estado.auditoria.hash === hash) {
+            return A.montarPacote(estado.auditoria);
+        }
+        for (var i = estado.auditoriasEncerradas.length - 1; i >= 0; i--) {
+            if (estado.auditoriasEncerradas[i].compromisso_sha256 === hash) {
+                return estado.auditoriasEncerradas[i];
+            }
+        }
+        return null;
+    }
+
+    // Resumo do que o pacote já tem: muda a cada evento novo e quando o número público chega.
+    function assinaturaPacote(pacote) {
+        return pacote.eventos.length + ':' + (pacote.beacon ? pacote.beacon.round : 0);
+    }
+
+    // Próximo vídeo registrado que ainda precisa subir (ou null).
+    function videoPendente(reg, pacote) {
+        if (!reg.guardarVideos) {
+            return null;
+        }
+        var feitos = { ok: true, indisponivel: true, recusado: true };
+        for (var i = 0; i < pacote.eventos.length; i++) {
+            var ev = pacote.eventos[i];
+            if (ev.tipo === 'video' && ev.dados && ev.dados.sha256) {
+                var v = reg.videos[ev.dados.sha256];
+                if (!v || !feitos[v.situacao]) {
+                    return ev.dados;
+                }
+            }
+        }
+        return null;
+    }
+
+    function trabalhoPendente(hash) {
+        var reg = estado.nuvem[hash];
+        var pacote = pacoteDoCompromisso(hash);
+        if (!reg || reg.erroFixo || !pacote) {
+            return false;
+        }
+        return !reg.registradoEm || reg.enviado !== assinaturaPacote(pacote) || !!videoPendente(reg, pacote);
+    }
+
+    // Junta mudanças seguidas (debounce) e dispara o envio em segundo plano.
+    function agendarSincronia(hash, atraso) {
+        if (!hash || !estado.nuvem[hash]) {
+            return;
+        }
+        var s = sincronias[hash] || (sincronias[hash] = { relogio: null, ocupado: false, pendente: false, falhas: 0 });
+        if (s.ocupado) {
+            s.pendente = true; // roda de novo assim que o envio atual terminar
+            return;
+        }
+        clearTimeout(s.relogio);
+        s.relogio = setTimeout(function () {
+            sincronizar(hash);
+        }, atraso === undefined ? 1200 : atraso);
+    }
+
+    // Um passo por vez: registrar → atualizar o pacote → enviar um vídeo. Repete enquanto houver o que enviar.
+    function sincronizar(hash) {
+        var reg = estado.nuvem[hash];
+        var s = sincronias[hash];
+        var pacote = pacoteDoCompromisso(hash);
+        if (!reg || reg.erroFixo || !pacote || s.ocupado) {
+            return;
+        }
+        s.ocupado = true;
+        s.pendente = false;
+        var passo;
+        if (!reg.registradoEm) {
+            passo = registrarNoServidor(hash, reg, pacote);
+        } else if (reg.enviado !== assinaturaPacote(pacote)) {
+            passo = enviarPacote(hash, reg, pacote);
+        } else {
+            passo = enviarProximoVideo(hash, reg, pacote);
+        }
+        passo.then(function (resultado) {
+            s.ocupado = false;
+            if (resultado === 'falhou') {
+                // Espera crescente: 3 s, 6 s, 12 s… até 1 minuto.
+                s.falhas++;
+                agendarSincronia(hash, Math.min(60000, 3000 * Math.pow(2, s.falhas - 1)));
+            } else {
+                if (resultado !== 'adiar') {
+                    s.falhas = 0;
+                    reg.erro = null;
+                }
+                if (s.pendente || trabalhoPendente(hash)) {
+                    agendarSincronia(hash, resultado === 'adiar' ? 3000 : s.pendente ? 1200 : 50);
+                }
+            }
+            salvar();
+            redesenharNuvem();
+        });
+        redesenharNuvem();
+    }
+
+    // Erro que não adianta repetir sozinho (o servidor recusou de verdade).
+    function erroDefinitivo(erro) {
+        return !!erro.status && !erro.temporario;
+    }
+
+    function registrarNoServidor(hash, reg, pacote) {
+        var assinatura = assinaturaPacote(pacote);
+        return S.hashDoToken(reg.token)
+            .then(function (hashToken) {
+                var corpo = { pacote: pacote, token_gestao_sha256: hashToken, guardar_videos: !!reg.guardarVideos };
+                if (reg.email) {
+                    corpo.email = reg.email;
+                    corpo.link_gestao = S.linkGestao(reg.token); // só para o e-mail; o servidor não grava
+                }
+                return S.registrar(corpo);
+            })
+            .then(function (r) {
+                reg.registradoEm = r.registrado_em_utc || new Date().toISOString();
+                reg.antesDaRodada = !!r.registrado_antes_da_rodada;
+                reg.videosExpiram = r.videos_expiram_em || null;
+                reg.auditoriaExpira = r.auditoria_expira_em || null;
+                // 201 = gravou exatamente este pacote; 200 = já existia (pode faltar evento: manda de novo).
+                reg.enviado = r.status_http === 201 ? assinatura : null;
+                return 'ok';
+            })
+            .catch(function (erro) {
+                if (erroDefinitivo(erro)) {
+                    reg.erroFixo = erro.message;
+                    reg.conflito = erro.status === 409;
+                    return 'parar';
+                }
+                reg.erro = erro.message;
+                return 'falhou';
+            });
+    }
+
+    function enviarPacote(hash, reg, pacote) {
+        var assinatura = assinaturaPacote(pacote);
+        return S.atualizarPacote(hash, reg.token, pacote)
+            .then(function () {
+                reg.enviado = assinatura;
+                return 'ok';
+            })
+            .catch(function (erro) {
+                if (erroDefinitivo(erro)) {
+                    reg.erroFixo =
+                        erro.status === 401 || erro.status === 403
+                            ? 'o link de gestão deste sorteio foi trocado, e este computador não pode mais enviar atualizações.'
+                            : 'o servidor recusou a atualização do registro: ' + erro.message;
+                    return 'parar';
+                }
+                reg.erro = erro.message;
+                return 'falhou';
+            });
+    }
+
+    function enviarProximoVideo(hash, reg, pacote) {
+        var dados = videoPendente(reg, pacote);
+        if (!dados) {
+            return Promise.resolve('ok');
+        }
+        if (sorteando) {
+            return Promise.resolve('adiar'); // não disputa a máquina com a gravação do vídeo
+        }
+        var sha = dados.sha256;
+        if (reg.videosExpiram && Date.now() > Date.parse(reg.videosExpiram)) {
+            reg.videos[sha] = { situacao: 'recusado', erro: 'prazo dos vídeos no servidor já venceu' };
+            return Promise.resolve('ok');
+        }
+        return window.Armazenamento.ler('videos', dados.resultado_id).then(function (video) {
+            if (!video || !video.blob) {
+                reg.videos[sha] = { situacao: 'indisponivel' }; // resultado anulado ou vídeo apagado do navegador
+                return 'ok';
+            }
+            reg.videos[sha] = { situacao: 'enviando' };
+            progressoVideos[sha] = 0;
+            redesenharNuvem();
+            return S.enviarVideo(hash, reg.token, sha, video.blob, video.nome || dados.arquivo, function (fracao) {
+                progressoVideos[sha] = fracao;
+                atualizarNuvens();
+            }).then(
+                function () {
+                    reg.videos[sha] = { situacao: 'ok' };
+                    return 'ok';
+                },
+                function (erro) {
+                    if (erroDefinitivo(erro)) {
+                        reg.videos[sha] = { situacao: 'recusado', erro: erro.message };
+                        return 'ok'; // segue com os outros vídeos
+                    }
+                    reg.videos[sha] = { situacao: 'falhou', erro: erro.message };
+                    reg.erro = erro.message;
+                    return 'falhou';
+                }
+            );
+        });
+    }
+
+    // Botão "tentar de novo" na linha do resultado.
+    function tentarVideoDeNovo(hash, sha) {
+        var reg = estado.nuvem[hash];
+        if (!reg) {
+            return;
+        }
+        delete reg.videos[sha];
+        if (sincronias[hash]) {
+            sincronias[hash].falhas = 0;
+        }
+        agendarSincronia(hash, 0);
+        redesenharNuvem();
+    }
+
+    // Situação do vídeo de um resultado no servidor: { texto, classe, tentar } ou null.
+    function nuvemDoResultado(resultado) {
+        var aud = estado.auditoria;
+        var reg = aud && estado.nuvem[aud.hash];
+        if (!reg || !reg.guardarVideos || !resultado.videoSha256) {
+            return null;
+        }
+        var v = reg.videos[resultado.videoSha256] || {};
+        if (v.situacao === 'ok') {
+            return { texto: '☁ guardado no servidor', classe: 'ok' };
+        }
+        if (v.situacao === 'enviando') {
+            var p = progressoVideos[resultado.videoSha256];
+            return { texto: '☁ enviando…' + (p ? ' ' + Math.floor(p * 100) + '%' : ''), classe: 'enviando' };
+        }
+        if (v.situacao === 'falhou' || v.situacao === 'recusado') {
+            return { texto: '☁ falhou — tentar de novo', classe: 'erro', tentar: true, titulo: v.erro || '' };
+        }
+        if (v.situacao === 'indisponivel') {
+            return null;
+        }
+        return { texto: '☁ na fila para enviar', classe: 'espera' };
+    }
+
+    // Atualiza só os textos de progresso (sem redesenhar a lista inteira).
+    function atualizarNuvens() {
+        Array.prototype.forEach.call(document.querySelectorAll('[data-nuvem]'), function (botao) {
+            var resultado = null;
+            estado.resultados.forEach(function (r) {
+                if (r.id === botao.getAttribute('data-nuvem')) {
+                    resultado = r;
+                }
+            });
+            var n = resultado && nuvemDoResultado(resultado);
+            if (n) {
+                botao.textContent = n.texto;
+                botao.className = 'nuvem ' + n.classe;
+                botao.disabled = !n.tentar;
+                botao.title = n.titulo || '';
+            }
+        });
+    }
+
+    function redesenharNuvem() {
+        if (!estado) {
+            return;
+        }
+        desenharAuditoria();
+        desenharSorteio();
+    }
+
+    // Quadro "registro no servidor" do painel do compromisso.
+    function desenharServidor() {
+        var aud = estado.auditoria;
+        var reg = aud && estado.nuvem[aud.hash];
+        $('audServidor').hidden = !reg;
+        if (!reg) {
+            return;
+        }
+        var s = sincronias[aud.hash] || {};
+        var situacao = $('audServidorSituacao');
+        var texto;
+        var classe;
+        if (reg.conflito) {
+            classe = 'erro';
+            texto = '⚠ Este compromisso já foi registrado no servidor por outra pessoa. Gere um novo compromisso (use “Desistir deste compromisso” antes do horário da rodada).';
+        } else if (reg.erroFixo) {
+            classe = 'erro';
+            texto = '⚠ Não deu para usar o servidor: ' + reg.erroFixo + ' O sorteio continua valendo aqui; publique o compromisso no grupo e guarde o pacote de auditoria.';
+        } else if (reg.registradoEm) {
+            classe = 'ok';
+            texto = '☁ Registrado no servidor às ' + horarioLocal(Date.parse(reg.registradoEm)) + (reg.antesDaRodada ? ' (antes da rodada ✓)' : ' (depois do horário da rodada — vale a publicação no grupo)') + '.';
+            if (reg.guardarVideos && reg.videosExpiram) {
+                texto += ' Vídeos guardados até ' + dataCurta(reg.videosExpiram) + '.';
+            }
+            if (trabalhoPendente(aud.hash)) {
+                texto += reg.erro ? ' Atualização pendente — tentando de novo (' + String(reg.erro).replace(/\.$/, '') + ').' : ' Enviando atualização…';
+            } else {
+                texto += ' Registro em dia ✓';
+            }
+        } else if (reg.erro || s.falhas) {
+            classe = 'espera';
+            texto = '☁ Ainda não registrado no servidor — tentando de novo' + (reg.erro ? ' (' + String(reg.erro).replace(/\.$/, '') + ')' : '') + '. O sorteio continua funcionando aqui normalmente.';
+        } else {
+            classe = 'espera';
+            texto = '☁ Registrando o compromisso no servidor…';
+        }
+        situacao.textContent = texto;
+        situacao.className = 'aud-servidor-situacao ' + classe;
+        // Com o compromisso registrado por outro token, este link não serve para nada: não mostra.
+        $('audServidor').querySelector('.aud-gestao').hidden = !!reg.conflito;
+        var link = S.linkGestao(reg.token);
+        if ($('audLinkGestao').textContent !== link) {
+            $('audLinkGestao').textContent = link;
+            $('linkAbrirGestao').href = link;
+        }
+        var avisoEmail = $('audEmailEnviado');
+        avisoEmail.hidden = !reg.email;
+        if (reg.email) {
+            avisoEmail.textContent = reg.registradoEm ? 'O link também foi enviado para ' + reg.email + '.' : 'O link será enviado para ' + reg.email + ' assim que o registro for feito.';
+        }
+    }
+
+    // Retoma os envios que ficaram pela metade (página fechada, internet que voltou…).
+    function retomarSincronias(atraso) {
+        Object.keys(estado.nuvem).forEach(function (hash) {
+            if (trabalhoPendente(hash)) {
+                if (sincronias[hash]) {
+                    sincronias[hash].falhas = 0;
+                }
+                agendarSincronia(hash, atraso);
+            }
+        });
+    }
+
+    function copiarTexto(texto, botao, rotuloFeito, rotuloOriginal, pergunta) {
+        var feito = function () {
+            botao.textContent = rotuloFeito;
+            setTimeout(function () {
+                botao.textContent = rotuloOriginal;
+            }, 2500);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(texto).then(feito, function () {
+                window.prompt(pergunta, texto);
+            });
+        } else {
+            window.prompt(pergunta, texto);
+        }
+    }
+
+    // Busca e confere o número público quando a rodada chega. Sem drand, o sorteio espera.
+    function buscarNumeroPublico() {
+        var aud = estado.auditoria;
+        if (!aud || aud.beacon || buscandoBeacon || Date.now() < proximaBuscaBeacon || Date.now() < A.horarioDaRodada(aud.rodada)) {
+            return;
+        }
+        buscandoBeacon = true;
+        A.buscarBeacon(aud.rodada)
+            .then(function (beacon) {
+                if (!beacon) {
+                    return null;
+                }
+                return A.verificarBeacon(beacon, aud.rodada).then(function (v) {
+                    if (!v.ok) {
+                        throw new Error(
+                            'o número público recebido não passou na verificação (' +
+                                v.itens
+                                    .filter(function (i) {
+                                        return !i.ok;
+                                    })
+                                    .map(function (i) {
+                                        return i.titulo;
+                                    })
+                                    .join('; ') +
+                                ')'
+                        );
+                    }
+                    return A.calcularSequencia(aud.manifesto, aud.hash, beacon.randomness).then(function (sequencia) {
+                        if (estado.auditoria !== aud) {
+                            return;
+                        }
+                        aud.beacon = beacon;
+                        aud.sequencia = sequencia;
+                        aud.erroBeacon = null;
+                        falhasBeacon = 0;
+                        registrarEvento('numero_publico', { rodada: beacon.round, randomness: beacon.randomness, signature: beacon.signature, fonte: beacon.fonte, sequencia: sequencia });
+                        mudou();
+                    });
+                });
+            })
+            .catch(function (e) {
+                // Tenta de novo, com espera crescente (3 s, 6 s, 12 s… até 30 s), sempre a MESMA rodada.
+                falhasBeacon++;
+                proximaBuscaBeacon = Date.now() + Math.min(30000, 3000 * Math.pow(2, falhasBeacon - 1));
+                aud.erroBeacon = 'Ainda sem o número público: ' + e.message + '. Tentando de novo…';
+                desenharAuditoria();
+                desenharSorteio();
+            })
+            .then(function () {
+                buscandoBeacon = false;
+            });
+    }
+
+    // Tique de 1 segundo: atualiza a contagem regressiva e busca o número público na hora certa.
+    function tiqueAuditoria() {
+        if (!auditando()) {
+            return;
+        }
+        buscarNumeroPublico();
+        if (!estado.auditoria.beacon) {
+            desenharAuditoria();
+            if (!sorteando) {
+                desenharSorteio();
+            }
+        }
+    }
+
+    // Situação do sorteio auditável em uma frase (usada nas duas telas).
+    function situacaoAuditoria() {
+        var aud = estado.auditoria;
+        if (!aud) {
+            return '';
+        }
+        var horario = A.horarioDaRodada(aud.rodada);
+        if (aud.beacon) {
+            var restantes = aud.sequencia.length - aud.proximoIndice;
+            return '✓ Número público verificado (rodada ' + aud.rodada + '). Sequência calculada: ' + restantes + ' de ' + aud.sequencia.length + ' números ainda disponíveis.';
+        }
+        if (aud.erroBeacon) {
+            return aud.erroBeacon;
+        }
+        if (Date.now() < horario) {
+            return '⏳ Publique o compromisso no grupo. O número público sai às ' + horarioLocal(horario) + ' (faltam ' + duracaoTexto(horario - Date.now()) + ').';
+        }
+        return 'Buscando o número público da rodada ' + aud.rodada + '…';
+    }
+
+    function desenharAuditoria() {
+        var aud = estado.auditoria;
+        $('audLigado').checked = estado.opcoes.auditavel || !!aud;
+        $('audLigado').disabled = !!aud;
+        $('audSuplentes').value = estado.opcoes.suplentes;
+        if (!$('audHorario').value) {
+            $('audHorario').value = horarioPadrao();
+        }
+        $('audOpcoes').hidden = !estado.opcoes.auditavel || !!aud;
+        $('audConfig').querySelector('.aud-passos').hidden = !!aud;
+        $('audPainel').hidden = !aud;
+        $('cartaoAuditoria').classList.toggle('ativo', !!aud);
+        if (aud) {
+            $('audHash').textContent = aud.hash;
+            $('audSituacao').textContent = situacaoAuditoria();
+            $('btnDesistir').hidden = !!aud.beacon || Date.now() >= A.horarioDaRodada(aud.rodada);
+        }
+        desenharServidor();
+        // Faixa na tela de sortear
+        var faixa = $('audFaixa');
+        faixa.hidden = !aud && !estado.opcoes.auditavel;
+        var reg = aud && estado.nuvem[aud.hash];
+        var notaServidor = reg && !reg.registradoEm && !reg.erroFixo ? ' · ☁ ainda não registrado no servidor (tentando de novo)' : '';
+        faixa.textContent = aud ? '🔒 Sorteio auditável · ' + situacaoAuditoria() + notaServidor : '🔒 Modo auditável ligado: gere o compromisso na tela Preparar.';
+        $('btnBaixarPacote2').hidden = !aud && !estado.auditoriasEncerradas.length;
+        $('linkVerificar').hidden = !aud;
+        if (aud) {
+            $('linkVerificar').href = urlVerificacao(aud);
+        }
+        aplicarTrava();
+    }
+
+    /*
+     * Com compromisso ativo, trava tudo o que decide o resultado (marcado com data-trava no HTML).
+     * Os botões das listas são redesenhados a cada mudança, então só precisam ser travados;
+     * os campos fixos são destravados de volta quando o compromisso acaba.
+     */
+    function aplicarTrava() {
+        var travar = auditando();
+        Array.prototype.forEach.call(document.querySelectorAll('[data-trava]'), function (bloco) {
+            bloco.classList.toggle('travado', travar);
+            Array.prototype.forEach.call(bloco.querySelectorAll('input, select, button'), function (campo) {
+                if (travar) {
+                    if (!campo.disabled) {
+                        campo.disabled = true;
+                        campo.setAttribute('data-travado', '');
+                    }
+                } else if (campo.hasAttribute('data-travado')) {
+                    campo.disabled = false;
+                    campo.removeAttribute('data-travado');
+                }
+            });
+        });
+    }
+
+    // Dados que o palco usa no rodapé e na tela final do vídeo.
+    function auditoriaParaPalco(indice) {
+        var aud = estado.auditoria;
+        if (!aud || !aud.beacon) {
+            return null;
+        }
+        var url = urlVerificacao(aud);
+        return {
+            compromisso: aud.hash,
+            rodada: aud.rodada,
+            horarioRodada: horarioLocal(A.horarioDaRodada(aud.rodada), true),
+            randomness: aud.beacon.randomness,
+            posicao: indice === undefined ? 0 : indice + 1,
+            total: aud.sequencia.length,
+            url: url,
+            urlCurta: url.replace(/^https?:\/\//, '').replace(/#.*$/, ''),
+            rodape: 'Sorteio auditável · compromisso ' + aud.hash.slice(0, 12) + '… · drand rodada ' + aud.rodada
+        };
+    }
+
+    // Prêmio da vez no sorteio auditável: o primeiro da fila comprometida.
+    function premioDaFila() {
+        var aud = estado.auditoria;
+        if (!aud.fila.length) {
+            return null;
+        }
+        var ordem = aud.fila[0];
+        var ref = aud.manifesto.premios[ordem - 1].ref;
+        for (var i = 0; i < estado.premios.length; i++) {
+            if (estado.premios[i].id === ref) {
+                return estado.premios[i];
+            }
+        }
+        return null;
+    }
+
+    function ordemDoPremio(premio) {
+        var aud = estado.auditoria;
+        for (var i = 0; i < aud.manifesto.premios.length; i++) {
+            if (aud.manifesto.premios[i].ref === premio.id) {
+                return aud.manifesto.premios[i].ordem_sorteio;
+            }
+        }
+        return null;
+    }
+
+    // Motivo de uma anulação no sorteio auditável (fica registrado no pacote).
+    function pedirMotivo(resultado) {
+        var motivo = window.prompt('Por que o número ' + textoDoNumero(resultado) + ' está sendo anulado? Fica registrado no pacote de auditoria, que é público: não escreva nomes de pessoas.', 'Bilhete não vendido');
+        return motivo === null ? null : motivo.trim() || 'sem motivo informado';
     }
 
     // ---------- sorteio ----------
@@ -391,6 +1256,9 @@
     }
 
     function proximoPremio() {
+        if (auditando()) {
+            return premioDaFila();
+        }
         var pendentes = premiosPendentes();
         if (!pendentes.length) {
             return null;
@@ -422,7 +1290,7 @@
         if (!palco || palco.emSorteio()) {
             return;
         }
-        palco.configurar({ formato: estado.opcoes.formato, textos: estado.textos });
+        palco.configurar({ formato: estado.opcoes.formato, textos: estado.textos, auditoria: auditoriaParaPalco() });
         $('palcoMoldura').className = 'palco-moldura ' + estado.opcoes.formato;
         var resultado = null;
         estado.resultados.forEach(function (r) {
@@ -452,8 +1320,9 @@
         var total = N.contar(faixasDoSorteio());
         $('proximoRotulo').textContent = 'Próximo sorteio · ' + info.rotulo;
         $('proximoNome').textContent = info.nome;
-        $('btnSortear').textContent = sorteando ? 'Sorteando…' : 'Sortear agora';
-        $('btnSortear').disabled = sorteando || total === 0;
+        var bloqueio = bloqueioAuditavel();
+        $('btnSortear').textContent = sorteando ? 'Sorteando…' : bloqueio ? bloqueio : 'Sortear agora';
+        $('btnSortear').disabled = sorteando || total === 0 || !!bloqueio;
         $('infoPool').textContent = total.toLocaleString('pt-BR') + ' ' + plural(total, 'número concorrendo', 'números concorrendo') + '.';
         $('estadoGravacao').hidden = !sorteando;
         var exibido = resultadoExibido();
@@ -480,10 +1349,32 @@
             lista.appendChild(el('p', { class: 'vazio', text: 'Os números sorteados aparecem aqui.' }));
         }
         $('btnCopiar').disabled = !estado.resultados.length;
-        $('btnRecomecar').disabled = sorteando || !estado.resultados.length;
+        $('btnRecomecar').disabled = sorteando || (!estado.resultados.length && !auditando());
+        if (!$('btnRecomecar').textContent.match(/Clique de novo/)) {
+            $('btnRecomecar').textContent = auditando() ? 'Encerrar o sorteio auditável' : 'Anular todos os sorteios';
+        }
         Array.prototype.forEach.call(document.querySelectorAll('.aba'), function (aba) {
             aba.disabled = sorteando;
         });
+    }
+
+    // Motivo (texto curto) para o botão de sortear ficar parado no modo auditável, ou ''.
+    function bloqueioAuditavel() {
+        var aud = estado.auditoria;
+        if (!aud) {
+            return estado.opcoes.auditavel ? 'Gere o compromisso' : '';
+        }
+        if (!aud.beacon) {
+            var falta = A.horarioDaRodada(aud.rodada) - Date.now();
+            return falta > 0 ? 'Aguarde ' + duracaoTexto(falta) : 'Buscando número público…';
+        }
+        if (!aud.fila.length) {
+            return 'Todos os prêmios sorteados';
+        }
+        if (aud.proximoIndice >= aud.sequencia.length) {
+            return 'Acabaram os suplentes';
+        }
+        return '';
     }
 
     function linhaResultado(rotulo, nome, imagem, resultado, premio, ehProximo) {
@@ -497,18 +1388,18 @@
             type: 'button',
             class: 'resultado-principal',
             disabled: sorteando,
-            title: resultado ? 'Mostrar este resultado no palco' : 'Escolher este prêmio para o próximo sorteio',
+            title: resultado ? 'Mostrar este resultado no palco' : auditando() ? 'No sorteio auditável a ordem dos prêmios é a do compromisso' : 'Escolher este prêmio para o próximo sorteio',
             onclick: function () {
                 if (resultado) {
                     exibindoId = resultado.id;
-                } else if (premio) {
+                } else if (premio && !auditando()) {
                     selecionadoId = premio.id;
                     exibindoId = null;
                 }
                 desenharSorteio();
                 atualizarPalco();
             }
-        }, [miniatura, texto, resultado ? el('span', { class: 'numero', text: textoDoNumero(resultado) }) : el('span', { class: 'pendente', text: ehProximo ? 'é o próximo' : 'escolher' })]);
+        }, [miniatura, texto, resultado ? el('span', { class: 'numero', text: textoDoNumero(resultado) }) : el('span', { class: 'pendente', text: ehProximo ? 'é o próximo' : auditando() ? 'na fila' : 'escolher' })]);
         linha.appendChild(botaoPrincipal);
 
         if (resultado) {
@@ -524,6 +1415,24 @@
                     }
                 })
             );
+            // Situação do envio do vídeo para o servidor (discreto; vira botão quando falha).
+            var nuvem = nuvemDoResultado(resultado);
+            if (nuvem) {
+                var hashAtual = estado.auditoria.hash;
+                acoes.appendChild(
+                    el('button', {
+                        type: 'button',
+                        class: 'nuvem ' + nuvem.classe,
+                        'data-nuvem': resultado.id,
+                        text: nuvem.texto,
+                        title: nuvem.titulo || '',
+                        disabled: !nuvem.tentar,
+                        onclick: function () {
+                            tentarVideoDeNovo(hashAtual, resultado.videoSha256);
+                        }
+                    })
+                );
+            }
             acoes.appendChild(
                 el('button', {
                     type: 'button',
@@ -531,6 +1440,13 @@
                     text: 'Anular',
                     disabled: sorteando,
                     onclick: function () {
+                        if (auditando()) {
+                            var motivo = pedirMotivo(resultado);
+                            if (motivo !== null) {
+                                anular(resultado, false, motivo);
+                            }
+                            return;
+                        }
                         limpar(acoes);
                         acoes.appendChild(el('span', { class: 'pergunta', text: 'Anular o número ' + textoDoNumero(resultado) + '?' }));
                         acoes.appendChild(el('button', { type: 'button', class: 'mini perigo', text: 'Sim, e tirar o ' + textoDoNumero(resultado) + ' do sorteio', onclick: function () { anular(resultado, true); } }));
@@ -544,10 +1460,21 @@
         return linha;
     }
 
-    function anular(resultado, excluirNumero) {
+    function anular(resultado, excluirNumero, motivo) {
         estado.resultados = estado.resultados.filter(function (r) {
             return r.id !== resultado.id;
         });
+        // Auditável: o prêmio volta para o início da fila e o próximo sorteio usa o próximo número
+        // da sequência (os suplentes). Não existe "sortear de novo" com outro número aleatório.
+        if (auditando() && resultado.indice !== undefined) {
+            var ordem = resultado.ordemSorteio;
+            estado.auditoria.fila = [ordem].concat(
+                estado.auditoria.fila.filter(function (o) {
+                    return o !== ordem;
+                })
+            );
+            registrarEvento('anulacao', { ordem_sorteio: ordem, indice: resultado.indice, numero: resultado.numero, motivo: motivo || 'sem motivo informado' });
+        }
         if (excluirNumero) {
             estado.exclusoes.push({ de: resultado.numero, ate: resultado.numero });
             estado.exclusoes = N.normalizar(estado.exclusoes);
@@ -580,6 +1507,24 @@
         sorteioAtual = null;
         sorteando = false;
         exibindoId = null;
+        if (auditando() && anulado) {
+            /*
+             * Auditável: o número já estava decidido pela sequência. Se a apresentação parou antes da
+             * revelação, nada foi consumido e o próximo "Sortear" mostra o MESMO número. Se parou
+             * depois, o resultado vale (já foi visto) e só o vídeo é descartado.
+             */
+            if (anulado.revelado) {
+                exibindoId = anulado.id;
+                registrarEvento('video', { indice: anulado.indice, resultado_id: anulado.id, sem_video: true, motivo: 'gravação interrompida depois da revelação' });
+                mudou();
+                avisar('Gravação interrompida. O resultado continua valendo (já tinha sido revelado); o vídeo foi descartado.');
+            } else {
+                registrarEvento('apresentacao_interrompida', { indice: anulado.indice, ordem_sorteio: anulado.ordemSorteio });
+                mudou();
+                avisar('Apresentação interrompida antes da revelação. No sorteio auditável o número já está decidido: o próximo “Sortear” mostra o mesmo resultado.');
+            }
+            return;
+        }
         if (anulado) {
             estado.resultados = estado.resultados.filter(function (r) {
                 return r.id !== anulado.id;
@@ -608,6 +1553,14 @@
             return;
         }
         var resultado = resultadoExibido();
+        if (resultado && auditando()) {
+            var motivo = pedirMotivo(resultado);
+            if (motivo !== null) {
+                anular(resultado, false, motivo);
+                avisar('Resultado anulado e registrado. O prêmio volta para a fila e o próximo sorteio usa o próximo número da sequência (suplente).');
+            }
+            return;
+        }
         if (resultado) {
             var texto = textoDoNumero(resultado);
             anular(resultado, false);
@@ -626,7 +1579,7 @@
             avisar(erro.message);
             return;
         }
-        if (!numeros.length) {
+        if (!numeros.length || bloqueioAuditavel()) {
             desenharSorteio();
             return;
         }
@@ -635,10 +1588,14 @@
         var info = paraPalco(premio);
         var tempo = estado.opcoes.tempo;
         var quando = new Date().toISOString();
+        var aud = estado.auditoria;
 
         // O número é escolhido aqui, antes da animação: a roleta só mostra o resultado.
-        var vencedor = N.sortear(numeros);
+        // Auditável: é o próximo número da sequência calculada a partir do número público.
+        var indice = aud ? aud.proximoIndice : undefined;
+        var vencedor = aud ? aud.sequencia[indice] : N.sortear(numeros);
         var texto = N.formatar(vencedor, digitosDoSorteio());
+        var participantes = aud ? aud.manifesto.numeros.total : numeros.length;
 
         window.Som.definirLigado(estado.opcoes.som);
         if (estado.opcoes.som) {
@@ -646,6 +1603,8 @@
         }
         palco.configurar({ formato: estado.opcoes.formato, textos: estado.textos });
         var gravacao = window.Gravador.iniciar($('palco'), window.Som.trilha());
+        // Pede para o navegador não apagar os vídeos guardados quando o disco ficar cheio.
+        window.Armazenamento.persistir();
         if (!gravacao) {
             avisar('Este navegador não consegue gravar o vídeo. O sorteio vale do mesmo jeito; para gravar, use o Chrome ou o Edge.');
         }
@@ -658,10 +1617,14 @@
             numero: vencedor,
             texto: texto,
             quando: quando,
-            participantes: numeros.length,
+            participantes: participantes,
             temVideo: false,
             arquivo: null
         };
+        if (aud) {
+            resultado.indice = indice;
+            resultado.ordemSorteio = ordemDoPremio(premio);
+        }
 
         sorteando = true;
         sorteioAtual = resultado;
@@ -675,7 +1638,8 @@
             premio: info,
             texto: texto,
             tempo: tempo,
-            rodape: textoRodape(quando, numeros.length),
+            rodape: textoRodape(quando, participantes),
+            auditoria: auditoriaParaPalco(indice),
             aoContar: function () {
                 window.Som.contagem();
             },
@@ -690,10 +1654,26 @@
             },
             aoRevelar: function () {
                 window.Som.fanfarra();
-                // Registra já na revelação: se a página fechar, o resultado não se perde.
+                // Registra já na revelação (e salva na hora): se a página fechar, o resultado não se perde.
+                resultado.revelado = true;
                 estado.resultados.push(resultado);
                 exibindoId = resultado.id;
-                salvar();
+                if (aud && estado.auditoria === aud) {
+                    aud.proximoIndice = indice + 1;
+                    aud.fila = aud.fila.filter(function (o) {
+                        return o !== resultado.ordemSorteio;
+                    });
+                    registrarEvento('sorteio', {
+                        ordem_sorteio: resultado.ordemSorteio,
+                        posicao: resultado.rotulo,
+                        nome: resultado.nome,
+                        indice: indice,
+                        numero: vencedor,
+                        resultado_id: resultado.id
+                    });
+                } else {
+                    salvarAgora();
+                }
             },
             aoFim: function () {
                 var fim = gravacao ? gravacao.parar() : Promise.resolve(null);
@@ -708,10 +1688,24 @@
                         var ordem = premio ? estado.premios.indexOf(premio) + 1 + '-premio' : semAcento(info.rotulo);
                         resultado.arquivo = 'sorteio-' + ordem + '-' + semAcento(info.nome) + '-numero-' + texto + '.' + video.ext;
                         resultado.temVideo = true;
-                        window.Armazenamento.gravar('videos', resultado.id, { blob: video.blob, nome: resultado.arquivo });
+                        window.Armazenamento.gravar('videos', resultado.id, { blob: video.blob, nome: resultado.arquivo }).then(function (guardou) {
+                            if (!guardou) {
+                                // Continua na memória desta aba: dá para baixar até fechar a página.
+                                avisar('Não consegui guardar o vídeo no navegador (espaço cheio?). ' + (estado.opcoes.baixarAuto ? 'Ele já foi baixado; ' : 'Clique em “Baixar vídeo” agora: ') + 'ele some ao fechar esta página.');
+                            }
+                        });
                         if (estado.opcoes.baixarAuto) {
                             baixarBlob(video.blob, resultado.arquivo);
                         }
+                        // Auditável: o SHA-256 do arquivo original fica no registro (prova que não foi editado).
+                        if (aud && estado.auditoria === aud) {
+                            video.blob.arrayBuffer().then(A.sha256Hex).then(function (hash) {
+                                resultado.videoSha256 = hash;
+                                registrarEvento('video', { indice: indice, resultado_id: resultado.id, arquivo: resultado.arquivo, bytes: video.blob.size, sha256: hash });
+                            });
+                        }
+                    } else if (aud && estado.auditoria === aud) {
+                        registrarEvento('video', { indice: indice, resultado_id: resultado.id, sem_video: true, motivo: 'navegador não gravou o vídeo' });
                     }
                     mudou();
                 });
@@ -762,6 +1756,13 @@
                 linhas.push(r.rotulo + ': número ' + textoDoNumero(r));
             }
         });
+        var aud = estado.auditoria;
+        if (aud && aud.beacon) {
+            linhas.push('');
+            linhas.push('🔒 Sorteio auditável · compromisso ' + aud.hash);
+            linhas.push('Número público: drand quicknet, rodada ' + aud.rodada);
+            linhas.push('Confira: ' + urlVerificacao(aud));
+        }
         return linhas.join('\n');
     }
 
@@ -792,6 +1793,7 @@
         desenharNumeros();
         desenharPremios();
         desenharSorteio();
+        desenharAuditoria();
         atualizarPalco();
     }
 
@@ -890,6 +1892,64 @@
                 moldura.requestFullscreen();
             }
         });
+        // Correção: depois da tela cheia o foco ficava no botão "Tela cheia" e a tecla Espaço
+        // apertava esse botão (saindo da tela cheia) em vez de sortear. O foco volta ao "Sortear".
+        document.addEventListener('fullscreenchange', function () {
+            $('btnSortear').focus({ preventScroll: true });
+        });
+
+        // Sorteio auditável
+        $('audLigado').addEventListener('change', function (evento) {
+            estado.opcoes.auditavel = evento.target.checked;
+            if (estado.opcoes.auditavel) {
+                carregarConfigServidor();
+            }
+            mudou();
+        });
+        $('audEmail').addEventListener('input', function (evento) {
+            estado.opcoes.emailGestao = evento.target.value.trim();
+            salvar();
+        });
+        $('audGuardarVideos').addEventListener('change', function (evento) {
+            estado.opcoes.guardarVideos = evento.target.checked;
+            salvar();
+        });
+        $('btnCopiarGestao').addEventListener('click', function () {
+            var aud = estado.auditoria;
+            var reg = aud && estado.nuvem[aud.hash];
+            if (reg) {
+                copiarTexto(S.linkGestao(reg.token), $('btnCopiarGestao'), 'Copiado ✓ — guarde em lugar seguro', 'Copiar link de gestão', 'Copie o link de gestão:');
+            }
+        });
+        // Internet de volta: tenta enviar na hora o que ficou pendente.
+        window.addEventListener('online', function () {
+            retomarSincronias(500);
+        });
+        $('audSuplentes').addEventListener('change', function (evento) {
+            estado.opcoes.suplentes = Math.max(0, Math.min(50, Math.trunc(Number(evento.target.value)) || 0));
+            mudou();
+        });
+        $('btnComprometer').addEventListener('click', gerarCompromisso);
+        $('btnDesistir').addEventListener('click', desistirCompromisso);
+        $('btnBaixarPacote1').addEventListener('click', baixarPacote);
+        $('btnBaixarPacote2').addEventListener('click', baixarPacote);
+        $('btnCopiarCompromisso').addEventListener('click', function () {
+            var texto = mensagemCompromisso();
+            var botao = $('btnCopiarCompromisso');
+            var feito = function () {
+                botao.textContent = 'Copiado ✓ — publique no grupo';
+                setTimeout(function () {
+                    botao.textContent = 'Copiar mensagem para o grupo';
+                }, 2500);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(texto).then(feito, function () {
+                    window.prompt('Copie a mensagem:', texto);
+                });
+            } else {
+                window.prompt('Copie a mensagem:', texto);
+            }
+        });
         document.addEventListener('keydown', function (evento) {
             if (evento.code !== 'Space' || $('tela-sortear').hidden) {
                 return;
@@ -924,16 +1984,30 @@
         $('btnRecomecar').addEventListener('click', function () {
             var botao = $('btnRecomecar');
             if (!confirmando) {
-                botao.textContent = 'Apagar tudo? Clique de novo';
+                botao.textContent = auditando() ? 'Encerrar e baixar o pacote? Clique de novo' : 'Apagar tudo? Clique de novo';
                 confirmando = setTimeout(function () {
                     confirmando = null;
-                    botao.textContent = 'Anular todos os sorteios';
+                    botao.textContent = auditando() ? 'Encerrar o sorteio auditável' : 'Anular todos os sorteios';
                 }, 4000);
                 return;
             }
             clearTimeout(confirmando);
             confirmando = null;
             botao.textContent = 'Anular todos os sorteios';
+            if (auditando()) {
+                // Auditável: nada é apagado do registro. O sorteio é encerrado, o pacote é baixado e
+                // fica guardado; a configuração é destravada para um próximo sorteio.
+                registrarEvento('encerramento', { resultados_no_palco: estado.resultados.length }).then(function () {
+                    baixarPacote();
+                    arquivarAuditoria();
+                    estado.resultados = [];
+                    exibindoId = null;
+                    selecionadoId = null;
+                    mudou();
+                    avisar('Sorteio auditável encerrado. O pacote de auditoria foi baixado (e continua disponível em “Baixar pacote de auditoria”).');
+                });
+                return;
+            }
             estado.resultados = [];
             exibindoId = null;
             selecionadoId = null;
@@ -958,6 +2032,15 @@
                         estado.opcoes[chave] = base.opcoes[chave];
                     }
                 });
+                if (estado.auditoria === undefined) {
+                    estado.auditoria = null;
+                }
+                if (!Array.isArray(estado.auditoriasEncerradas)) {
+                    estado.auditoriasEncerradas = [];
+                }
+                if (!estado.nuvem || typeof estado.nuvem !== 'object') {
+                    estado.nuvem = {};
+                }
             } else {
                 estado = base;
             }
@@ -966,6 +2049,12 @@
             desenharOpcoes();
             mudou();
             mostrarTela('preparar');
+            setInterval(tiqueAuditoria, 1000);
+            desenharTextosServidor();
+            if (estado.opcoes.auditavel || estado.auditoria) {
+                carregarConfigServidor();
+            }
+            retomarSincronias(1500);
             // Garante as fontes carregadas antes do primeiro vídeo.
             if (document.fonts && document.fonts.load) {
                 document.fonts.load('900 40px "Playfair Display"');

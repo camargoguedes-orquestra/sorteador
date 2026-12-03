@@ -1,0 +1,18 @@
+{
+    "name": "sorteador-servidor",
+    "version": "1.0.0",
+    "private": true,
+    "description": "API do Sorteador (Orquestra Sistemas): registro auditável, vídeos e pagamento",
+    "license": "UNLICENSED",
+    "main": "principal.js",
+    "engines": {
+        "node": ">=22.13"
+    },
+    "scripts": {
+        "start": "node --disable-warning=ExperimentalWarning principal.js",
+        "test": "node --disable-warning=ExperimentalWarning --test testes/"
+    },
+    "dependencies": {
+        "nodemailer": "^10.6.3"
+    }
+}

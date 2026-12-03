@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Gestão do sorteio · Sorteador</title>
+    <meta name="description" content="Página de gestão de um sorteio auditável: prazos, vídeos guardados e pagamento.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 28C4 19 2 12 6 7c3-4 8-3 10 1 2-4 7-5 10-1 4 5 2 12-10 21z' fill='%238E1B3A'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body class="pagina-verificar pagina-gestao">
+    <header class="topo topo-verificar">
+        <img class="canto canto-esq" alt="" data-flores>
+        <img class="canto canto-dir" alt="" data-flores>
+        <div class="selo"><span>Gestão do sorteio</span></div>
+        <div class="fita"><span>link de gestão</span></div>
+    </header>
+
+    <main class="verificar">
+        <!-- Carregando / erro -->
+        <article class="cartao" id="cartaoAviso">
+            <h2 id="avisoTitulo"><span class="coracao">♥</span> Abrindo o sorteio…</h2>
+            <p class="dica" id="avisoTexto">Consultando o servidor do Sorteador.</p>
+            <div class="aud-acoes" id="avisoAcoes" hidden>
+                <button type="button" class="botao" id="btnTentarDeNovo">Tentar de novo</button>
+                <a class="botao claro" href="./">Abrir o sorteador</a>
+            </div>
+        </article>
+
+        <!-- Resumo do sorteio -->
+        <article class="cartao" id="cartaoResumo" hidden>
+            <h2><span class="coracao">♥</span> <span id="resTitulo">Sorteio</span></h2>
+            <p class="ges-grupo" id="resGrupo"></p>
+            <dl class="ver-dados">
+                <dt>Compromisso (SHA-256)</dt>
+                <dd><code id="resCompromisso"></code></dd>
+                <dt>Registrado no servidor</dt>
+                <dd id="resRegistrado"></dd>
+                <dt>Página pública de verificação</dt>
+                <dd><a id="resLinkVerificar" href="verificar.html" target="_blank" rel="noopener"></a></dd>
+            </dl>
+            <div class="aud-acoes">
+                <button type="button" class="botao claro" id="btnCopiarVerificar">Copiar link de verificação</button>
+                <button type="button" class="botao claro" id="btnBaixarPacote">Baixar pacote de auditoria</button>
+            </div>
+
+            <h3>Prazos</h3>
+            <div class="ges-prazos">
+                <div class="ges-prazo" id="prazoVideos">
+                    <div class="ges-prazo-rotulo">🎬 Vídeos</div>
+                    <div class="ges-prazo-texto" id="prazoVideosTexto"></div>
+                    <div class="ges-barra" aria-hidden="true"><span id="prazoVideosBarra"></span></div>
+                </div>
+                <div class="ges-prazo" id="prazoAuditoria">
+                    <div class="ges-prazo-rotulo">🔒 Auditoria pública</div>
+                    <div class="ges-prazo-texto" id="prazoAuditoriaTexto"></div>
+                    <div class="ges-barra" aria-hidden="true"><span id="prazoAuditoriaBarra"></span></div>
+                </div>
+            </div>
+        </article>
+
+        <!-- Vídeos guardados -->
+        <article class="cartao" id="cartaoVideos" hidden>
+            <h2><span class="coracao">♥</span> Vídeos guardados</h2>
+            <p class="dica" id="videosDica"></p>
+            <ul class="ges-videos" id="listaVideos"></ul>
+        </article>
+
+        <!-- Pagamento -->
+        <article class="cartao ges-pagamento" id="cartaoPagamento" hidden>
+            <h2><span class="coracao">♥</span> Manter os vídeos por <span id="pagPeriodo">1 ano</span> — <span id="pagPreco">R$ 19,90</span></h2>
+            <p class="dica" id="pagExplicacao"></p>
+
+            <div class="ges-pago" id="pagFeito" hidden></div>
+
+            <div id="pagFormulario">
+                <!-- Modo de teste (servidor sem credenciais do Mercado Pago) -->
+                <div class="ges-simulado" id="pagSimulado" hidden>
+                    <p class="ges-teste-selo">MODO DE TESTE</p>
+                    <p class="dica">Este servidor está em modo de teste: nenhum dinheiro é cobrado e o prazo é estendido na hora.</p>
+                    <button type="button" class="botao verde grande" id="btnPagarTeste">Pagar (modo de teste — sem cobrança)</button>
+                </div>
+                <!-- Formulário oficial do Mercado Pago (Payment Brick) -->
+                <div id="brickPagamento"></div>
+                <p class="dica ges-seguro" id="pagSeguro" hidden>🔐 O formulário acima é do Mercado Pago: os dados do cartão vão direto para ele. O servidor do Sorteador nunca vê o número do cartão.</p>
+            </div>
+
+            <!-- Pix aguardando -->
+            <div class="ges-pix" id="pagPix" hidden>
+                <h3>Pague com Pix</h3>
+                <p class="dica">Abra o aplicativo do seu banco, escolha <b>Pix → Ler QR Code</b> ou <b>Pix copia e cola</b>. Esta página confirma sozinha quando o pagamento chegar.</p>
+                <div class="ges-pix-corpo">
+                    <img id="pixQr" alt="QR Code do Pix" width="220" height="220">
+                    <div class="ges-pix-copia">
+                        <label class="campo">
+                            <span>Pix copia e cola</span>
+                            <textarea id="pixCopiaCola" rows="4" readonly></textarea>
+                        </label>
+                        <button type="button" class="botao" id="btnCopiarPix">Copiar código Pix</button>
+                        <p class="ges-aguardando"><span class="bolinha-verde"></span> Aguardando a confirmação do pagamento…</p>
+                    </div>
+                </div>
+            </div>
+
+            <p class="aviso" id="pagMensagem" hidden></p>
+        </article>
+
+        <article class="cartao">
+            <h2><span class="coracao">♥</span> Sobre este link</h2>
+            <p class="dica">
+                Este endereço é a <b>chave do sorteio</b>: quem tiver o link pode ver os prazos, baixar os vídeos guardados e pagar para mantê-los.
+                Não publique este link no grupo — para os participantes, use o <b>link de verificação</b>, que é público.
+                O servidor não guarda o link (só um código derivado dele) e não consegue recuperá-lo se você perder.
+            </p>
+            <div class="ges-trocar">
+                <button type="button" class="mini" id="btnTrocarLink" disabled>🔑 Trocar o link de gestão</button>
+                <p class="dica" id="trocarDica">Conferindo se todos os vídeos já chegaram…</p>
+                <div class="aud-gestao" id="novoLink" hidden>
+                    <div class="aud-rotulo">🔑 Novo link de gestão</div>
+                    <code class="aud-hash aud-link" id="novoLinkTexto"></code>
+                    <div class="aud-acoes">
+                        <button type="button" class="botao verde" id="btnCopiarNovoLink">Copiar o novo link</button>
+                    </div>
+                    <p class="dica aud-gestao-dica">O link antigo <b>deixou de valer</b>. Guarde este novo link: ele é a única chave do sorteio.</p>
+                </div>
+            </div>
+        </article>
+    </main>
+
+    <footer class="renda">
+        <p>Sorteador · Orquestra Sistemas · <a href="./">abrir o sorteador</a></p>
+    </footer>
+
+    <script src="js/arte.js"></script>
+    <script src="js/servidor.js"></script>
+    <script src="js/gestao.js"></script>
+</body>
+</html>

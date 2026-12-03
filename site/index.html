@@ -25,7 +25,7 @@
         <!-- ============ TELA 1: PREPARAR ============ -->
         <section id="tela-preparar" class="tela">
             <div class="grade">
-                <article class="cartao">
+                <article class="cartao" data-trava>
                     <h2><span class="coracao">♥</span> Números que participam</h2>
                     <p class="dica">Informe a sequência dos bilhetes. Pode adicionar mais de um intervalo.</p>
                     <form id="formIncluir" class="linha-form">
@@ -66,7 +66,7 @@
                         </div>
                     </div>
 
-                    <label class="campo">
+                    <label class="campo" data-trava>
                         <span>Ordem do sorteio</span>
                         <select id="ordem">
                             <option value="ultimo-primeiro">Do último prêmio para o 1º (suspense)</option>
@@ -76,15 +76,17 @@
 
                     <label class="marcar"><input type="checkbox" id="som"> Som na roleta e na revelação (vai para o vídeo)</label>
                     <label class="marcar"><input type="checkbox" id="baixarAuto"> Baixar o vídeo sozinho ao fim de cada sorteio</label>
-                    <label class="marcar"><input type="checkbox" id="repetir"> Um mesmo número pode ganhar mais de um prêmio</label>
+                    <label class="marcar" data-trava><input type="checkbox" id="repetir"> Um mesmo número pode ganhar mais de um prêmio</label>
 
-                    <h3>Textos que aparecem no vídeo</h3>
-                    <label class="campo"><span>Título</span><input type="text" id="txtTitulo" maxlength="40"></label>
-                    <label class="campo"><span>Nome do grupo</span><input type="text" id="txtNome" maxlength="40"></label>
-                    <label class="campo"><span>Frase</span><input type="text" id="txtSub" maxlength="70"></label>
+                    <div data-trava>
+                        <h3>Textos que aparecem no vídeo</h3>
+                        <label class="campo"><span>Título</span><input type="text" id="txtTitulo" maxlength="40"></label>
+                        <label class="campo"><span>Nome do grupo</span><input type="text" id="txtNome" maxlength="40"></label>
+                        <label class="campo"><span>Frase</span><input type="text" id="txtSub" maxlength="70"></label>
+                    </div>
                 </article>
 
-                <article class="cartao largo">
+                <article class="cartao largo" data-trava>
                     <h2><span class="coracao">♥</span> Prêmios</h2>
                     <p class="dica">Diga quantos prêmios são, dê um nome e escolha uma foto para cada um. Cada prêmio tem o seu sorteio e o seu vídeo.</p>
                     <div class="linha-form">
@@ -92,6 +94,87 @@
                         <button type="button" class="botao verde" id="btnAddPremio">+ Adicionar prêmio</button>
                     </div>
                     <div id="listaPremios" class="premios"></div>
+                </article>
+
+                <!-- Sorteio auditável: compromisso público antes + número público do drand na hora -->
+                <article class="cartao largo auditavel" id="cartaoAuditoria">
+                    <h2><span class="coracao">♥</span> Sorteio auditável <span class="selo-aud">recomendado</span></h2>
+                    <p class="dica">
+                        Prova para qualquer pessoa que o resultado não foi escolhido por ninguém — nem por quem opera o sorteio.
+                        Antes, o sistema gera um <strong>compromisso</strong> (um código que “lacra” os números, os prêmios e as regras) para você publicar no grupo.
+                        Na hora, quem decide é um <strong>número público</strong> sorteado por uma rede independente (drand), que ninguém conhece antes.
+                        A roleta só mostra o resultado. Precisa de internet na hora do sorteio.
+                    </p>
+
+                    <div id="audConfig">
+                        <label class="marcar"><input type="checkbox" id="audLigado"> Fazer este sorteio no modo auditável</label>
+                        <div id="audOpcoes" class="aud-opcoes">
+                            <label class="campo">
+                                <span>Usar o número público que sai em</span>
+                                <input type="datetime-local" id="audHorario" step="1">
+                            </label>
+                            <label class="campo">
+                                <span>Suplentes (para bilhetes anulados)</span>
+                                <input type="number" id="audSuplentes" min="0" max="50" inputmode="numeric">
+                            </label>
+                            <!-- Guarda no servidor do Sorteador (só no modo auditável) -->
+                            <div class="aud-nuvem-opcoes">
+                                <label class="campo">
+                                    <span>E-mail para receber o link de gestão <em class="opcional">(opcional)</em></span>
+                                    <input type="email" id="audEmail" maxlength="120" autocomplete="email" placeholder="voce@exemplo.com.br">
+                                    <small class="aud-email-nota">Usado só para enviar o link de gestão e o aviso de vencimento; apagado quando os vídeos vencem.</small>
+                                </label>
+                                <label class="marcar"><input type="checkbox" id="audGuardarVideos"> <span id="audGuardarTexto">Guardar os vídeos no servidor (5 dias grátis; depois R$ 19,90 para manter por 1 ano)</span></label>
+                                <p class="aud-aviso-servidor">
+                                    <b>☁ O que vai para o servidor:</b> no modo auditável, o compromisso e o registro do sorteio
+                                    (números, prêmios, regras e resultados) ficam públicos no servidor do Sorteador
+                                    por pelo menos <span id="audDiasAuditoria">1 ano</span>, para qualquer pessoa conferir.
+                                    O registro público contém o que você digitou no sorteio (título, nomes dos prêmios, motivos de anulação), nunca o seu e-mail.
+                                    Os vídeos só são enviados se você marcar a opção acima. O sorteio comum continua 100% no seu computador.
+                                </p>
+                            </div>
+                            <button type="button" class="botao verde" id="btnComprometer">🔒 Gerar o compromisso</button>
+                        </div>
+                        <ol class="aud-passos">
+                            <li><b>Gere o compromisso</b> com tudo pronto: números, prêmios e ordem ficam travados.</li>
+                            <li><b>Publique a mensagem</b> no grupo (ou mostre no telão) <b>antes</b> do horário escolhido.</li>
+                            <li><b>Sorteie</b>: a sequência de números sai do número público; cada vídeo termina com um QR Code para conferir.</li>
+                            <li><b>Baixe o pacote de auditoria</b> e compartilhe junto com os vídeos.</li>
+                        </ol>
+                    </div>
+
+                    <div id="audPainel" class="aud-painel" hidden>
+                        <div class="aud-linha">
+                            <span class="aud-cadeado">🔒</span>
+                            <div>
+                                <div class="aud-rotulo">Compromisso (SHA-256)</div>
+                                <code id="audHash" class="aud-hash"></code>
+                            </div>
+                        </div>
+                        <div class="aud-situacao" id="audSituacao"></div>
+                        <div class="aud-servidor" id="audServidor" hidden>
+                            <div class="aud-servidor-situacao" id="audServidorSituacao"></div>
+                            <div class="aud-gestao">
+                                <div class="aud-rotulo">🔑 Link de gestão — a chave deste sorteio</div>
+                                <code class="aud-hash aud-link" id="audLinkGestao"></code>
+                                <div class="aud-acoes">
+                                    <button type="button" class="botao verde" id="btnCopiarGestao">Copiar link de gestão</button>
+                                    <a class="botao claro" id="linkAbrirGestao" href="gestao.html" target="_blank" rel="noopener">Abrir a página de gestão</a>
+                                </div>
+                                <p class="dica aud-gestao-dica">
+                                    Quem tiver este link pode ver os prazos, baixar os vídeos guardados e pagar para mantê-los.
+                                    <b>Guarde-o</b> (anote ou mande para você mesmo): o servidor não guarda o link e não consegue recuperá-lo.
+                                    <span id="audEmailEnviado" hidden></span>
+                                </p>
+                            </div>
+                        </div>
+                        <div class="aud-acoes">
+                            <button type="button" class="botao" id="btnCopiarCompromisso">Copiar mensagem para o grupo</button>
+                            <button type="button" class="botao claro" id="btnBaixarPacote1">Baixar pacote de auditoria</button>
+                            <button type="button" class="botao claro perigo" id="btnDesistir">Desistir deste compromisso</button>
+                        </div>
+                        <p class="dica">Enquanto o compromisso existir, números, prêmios, ordem e textos ficam travados. Tempo da roleta, formato do vídeo e som continuam livres.</p>
+                    </div>
                 </article>
             </div>
 
@@ -113,6 +196,7 @@
                         <div class="proximo-nome" id="proximoNome">—</div>
                         <button type="button" class="botao grande" id="btnSortear">Sortear agora</button>
                         <button type="button" class="botao claro perigo" id="btnAnular" hidden>Anular sorteio</button>
+                        <div class="aud-faixa" id="audFaixa" hidden></div>
                         <div class="estado-gravacao" id="estadoGravacao" hidden><span class="bolinha"></span> <span id="estadoTexto">Gravando…</span></div>
                         <p class="aviso" id="aviso" hidden></p>
                         <p class="dica"><span id="infoPool"></span> A tecla <kbd>Espaço</kbd> também sorteia.</p>
@@ -124,6 +208,8 @@
                         <div id="listaResultados" class="resultados"></div>
                         <div class="acoes-resultado">
                             <button type="button" class="botao claro" id="btnCopiar">Copiar resultado</button>
+                            <button type="button" class="botao claro" id="btnBaixarPacote2" hidden>Baixar pacote de auditoria</button>
+                            <a class="botao claro" id="linkVerificar" href="verificar.html" target="_blank" rel="noopener" hidden>Página de verificação</a>
                             <button type="button" class="botao claro perigo" id="btnRecomecar" title="Apaga todos os resultados e vídeos; todos os números voltam a concorrer">Anular todos os sorteios</button>
                         </div>
                     </article>
@@ -140,8 +226,12 @@
 
     <script src="js/arte.js"></script>
     <script src="js/premios-padrao.js"></script>
+    <script src="js/vendor/qrcode.js"></script>
+    <script src="js/vendor/bls-drand.js"></script>
     <script src="js/numeros.js"></script>
+    <script src="js/auditoria.js"></script>
     <script src="js/armazenamento.js"></script>
+    <script src="js/servidor.js"></script>
     <script src="js/som.js"></script>
     <script src="js/gravador.js"></script>
     <script src="js/palco.js"></script>

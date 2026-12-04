@@ -390,10 +390,14 @@ test('baixo: pagamento em andamento bloqueia outro por 30 min; webhook com ts ve
     srv.relogio.ms += 31 * 60 * 1000;
     assert.strictEqual((await pedir(srv.base, 'POST', '/api/gestao/pagamento', { token: r.token, json: { payment_method_id: 'pix', payer: { email: 'x@exemplo.com' } } })).status, 200);
 
-    // Webhook com ts de 11 minutos atrás: recusado.
+    // Webhook com ts de 11 minutos atrás: a assinatura não vale; para um id que NÃO é nosso, 401.
     const mpId = srv.ctx.banco.prepare('SELECT mp_pagamento_id FROM pagamentos ORDER BY id DESC').get().mp_pagamento_id;
+    const externo = mp.pagamentoExterno({ external_reference: r.sorteio.compromisso, transaction_amount: 19.9 });
+    assert.strictEqual((await notificar(srv, externo, 'velho', String(Math.floor(srv.relogio.ms / 1000) - 11 * 60))).status, 401);
+    // Para um pagamento nosso, vira apenas uma reconsulta à API (fonte da verdade): ainda pendente, nada muda.
+    assert.strictEqual((await notificar(srv, mpId, 'velho', String(Math.floor(srv.relogio.ms / 1000) - 11 * 60))).status, 200);
+    assert.strictEqual((await pedir(srv.base, 'GET', '/api/gestao', { token: r.token })).dados.pago, false);
     mp.pagamentos.get(mpId).status = 'approved';
-    assert.strictEqual((await notificar(srv, mpId, 'velho', String(Math.floor(srv.relogio.ms / 1000) - 11 * 60))).status, 401);
     assert.strictEqual((await notificar(srv, mpId, 'novo')).status, 200);
 
     // 409 de outro token diz que foi outra pessoa.

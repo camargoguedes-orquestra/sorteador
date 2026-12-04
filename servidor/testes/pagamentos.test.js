@@ -121,16 +121,26 @@ test('pagamento real (MP falso): valor do servidor, Pix com QR, webhook assinado
     assert.match(g.dados.pagamento.pix.qr_code, /PIXFALSO/);
     assert.strictEqual(g.dados.mp_public_key, 'TEST-publica');
 
-    // Webhook com assinatura inválida: recusado (e não consulta nada).
+    // Webhook com assinatura inválida para um pagamento NOSSO: só dispara uma reconsulta à API
+    // (o MP também avisa na notification_url, nem sempre com assinatura que confere).
     const caminho = '/api/pagamentos/notificacao?data.id=' + mpId + '&type=payment';
     const corpoWebhook = { action: 'payment.updated', type: 'payment', data: { id: mpId } };
     const invalido = await pedir(srv.base, 'POST', caminho, {
         json: corpoWebhook,
         cabecalhos: { 'x-signature': assinarWebhook('outro-segredo', mpId, 'req-1', String(Math.floor(srv.relogio.ms / 1000))), 'x-request-id': 'req-1' }
     });
-    assert.strictEqual(invalido.status, 401);
+    assert.strictEqual(invalido.status, 200);
+    // Outro aviso sem assinatura logo em seguida: cedo demais, não consulta (429, o MP reenvia).
     const semAssinatura = await pedir(srv.base, 'POST', caminho, { json: corpoWebhook });
-    assert.strictEqual(semAssinatura.status, 401);
+    assert.strictEqual(semAssinatura.status, 429);
+    // Formato antigo (?id=&topic=payment) sem assinatura, de um id que NÃO é nosso: 401 e sem consulta.
+    const estranho = await pedir(srv.base, 'POST', '/api/pagamentos/notificacao?id=999888777&topic=payment', { json: {} });
+    assert.strictEqual(estranho.status, 401);
+    assert.strictEqual(mp.recebidos.filter((x) => x.caminho === '/v1/payments/999888777').length, 0);
+    // Aviso de outro tipo sem assinatura: 200 e ignorado.
+    const ordem = await pedir(srv.base, 'POST', '/api/pagamentos/notificacao?id=5&topic=merchant_order', { json: {} });
+    assert.strictEqual(ordem.status, 200);
+    assert.strictEqual(ordem.dados.ignorado, true);
 
     // O Pix foi pago: o MP passa a devolver "approved".
     mp.pagamentos.get(mpId).status = 'approved';
@@ -143,7 +153,7 @@ test('pagamento real (MP falso): valor do servidor, Pix com QR, webhook assinado
     assert.strictEqual(repetida.status, 200);
 
     const consultas = mp.recebidos.filter((x) => x.metodo === 'GET' && x.caminho === '/v1/payments/' + mpId);
-    assert.strictEqual(consultas.length, 2, 'cada notificação válida consulta a API do MP');
+    assert.strictEqual(consultas.length, 3, 'a reconsulta sem assinatura e cada notificação válida consultam a API do MP');
 
     const depois = await pedir(srv.base, 'GET', '/api/gestao', { token: r.token });
     assert.strictEqual(depois.dados.pago, true);

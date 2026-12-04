@@ -231,3 +231,23 @@ test('cartão aprovado na criação estende o prazo; dados inválidos do Brick s
     const g = await pedir(srv.base, 'GET', '/api/gestao', { token: r.token });
     assert.strictEqual(g.dados.pago, true);
 });
+
+test('webhook assinado de pagamento inexistente (ex.: "Simular notificação" do painel) responde 200 e ignora', async (t) => {
+    const mp = await criarMPFalso();
+    const srv = await iniciarServidor({ MP_ACCESS_TOKEN: TOKEN_MP_FALSO, MP_API_URL: mp.url, MP_WEBHOOK_SECRET: SEGREDO, MP_PUBLIC_KEY: 'TEST-publica' });
+    t.after(async () => {
+        await srv.fechar();
+        await mp.fechar();
+    });
+    // O MP falso responde 404 para um id que ele não conhece.
+    const id = '999999999';
+    const ts = String(Math.floor(srv.relogio.ms / 1000));
+    const r = await pedir(srv.base, 'POST', '/api/pagamentos/notificacao?data.id=' + id + '&type=payment', {
+        json: { action: 'payment.updated', type: 'payment', data: { id } },
+        cabecalhos: { 'x-signature': assinarWebhook(SEGREDO, id, 'req-sim', ts), 'x-request-id': 'req-sim' }
+    });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.dados.ignorado, true);
+    // Nada foi gravado como pagamento.
+    assert.strictEqual(srv.ctx.banco.prepare('SELECT COUNT(*) AS n FROM pagamentos').get().n, 0);
+});

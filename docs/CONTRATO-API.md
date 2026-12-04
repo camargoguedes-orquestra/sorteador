@@ -217,8 +217,16 @@ pagamento ativo. Assim estornos em qualquer ordem voltam ao prazo grátis, e um 
 pagou duas vezes) também estende. `videos_expiram_em` nunca fica vazio.
 Fica anotado em `registro_acessos` (rota `estorno`, sem dados pessoais).
 
-Respostas: `MP_WEBHOOK_SECRET` vazio → `401` para tudo; assinatura ausente, inválida ou `ts` velho →
-`401`; pagamentos indisponíveis → `503`; tipo diferente de `payment`, referência desconhecida ou modo
+**Aviso sem assinatura válida**: o Mercado Pago também avisa na `notification_url` de cada pagamento
+(inclusive no formato antigo `?id=<id>&topic=payment`), e esses avisos nem sempre trazem uma assinatura
+que confira com o segredo do painel. Por isso, um aviso de `payment` com assinatura ausente, inválida ou
+`ts` velho é aceito **somente** para um pagamento criado por este servidor (`pagamentos.mp_pagamento_id`)
+e serve apenas para disparar uma nova consulta à API do Mercado Pago, no máximo uma vez a cada 15 s por
+pagamento. O conteúdo do aviso nunca é usado: o resultado vem sempre da API.
+
+Respostas: `MP_WEBHOOK_SECRET` vazio → `401` para tudo; aviso de `payment` sem assinatura válida para um
+pagamento que não é nosso → `401`; o mesmo, para um pagamento nosso → reconsulta (`200`), ou `429` se
+reconsultado há menos de 15 s; aviso de outro tipo sem assinatura válida → `200 {ok, ignorado: true}`; pagamentos indisponíveis → `503`; tipo diferente de `payment`, referência desconhecida ou modo
 simulado → `200 {ok, ignorado: true}`; o Mercado Pago responde `4xx` ao consultar o pagamento (pagamento
 inexistente ou de outra conta, como no botão "Simular notificação" do painel) → `200 {ok, ignorado: true}`;
 falha de rede ou `5xx` ao consultar o Mercado Pago → `502` (para o Mercado Pago

@@ -215,6 +215,21 @@
             plural(total, 'número no sorteio', 'números no sorteio') +
             (qtdSorteados ? ' · ' + qtdSorteados + ' ' + plural(qtdSorteados, 'já sorteado', 'já sorteados') : '');
 
+        // Explica de onde vêm os "já sorteados": o sorteio fica guardado neste navegador (para não se
+        // perder se a página recarregar) até ser anulado ou encerrado na tela Sortear.
+        var qtdResultados = estado.resultados.length;
+        $('avisoAnteriores').hidden = !qtdResultados;
+        if (qtdResultados) {
+            $('avisoAnterioresTexto').textContent =
+                'Há ' + qtdResultados + ' ' + plural(qtdResultados, 'resultado', 'resultados') +
+                ' de um sorteio feito neste navegador (' + dataHora(estado.resultados[0].quando).data + '), ' +
+                'guardado aqui para não se perder se a página recarregar' +
+                (estado.opcoes.repetir ? '.' : ', e quem já ganhou não concorre de novo.') +
+                ' Para recomeçar com todos concorrendo, use ' +
+                (auditando() ? '“Encerrar o sorteio auditável”' : '“Anular todos os sorteios”') +
+                ' na tela Sortear.';
+        }
+
         function marcar(lista, tipo) {
             return lista.map(function (f) {
                 return { de: f.de, ate: f.ate, tipo: tipo };
@@ -1996,6 +2011,11 @@
             } else {
                 window.prompt('Copie o resultado:', texto);
             }
+        });
+
+        // Atalho do aviso de resultados anteriores (tela Preparar) para a tela Sortear.
+        $('btnVerAnteriores').addEventListener('click', function () {
+            mostrarTela('sortear');
         });
 
         var confirmando = null;

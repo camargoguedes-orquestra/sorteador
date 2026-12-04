@@ -58,7 +58,20 @@ async function notificacao(ctx, req, res, params, url) {
     }
 
     // Fonte da verdade: a API do Mercado Pago (se falhar, responde 502 e o MP tenta de novo).
-    const pmp = await mp.consultarPagamentoMP(config, dataId, { balde: 'webhook' });
+    let pmp;
+    try {
+        pmp = await mp.consultarPagamentoMP(config, dataId, { balde: 'webhook' });
+    } catch (erro) {
+        // O Mercado Pago respondeu 4xx (pagamento inexistente ou de outra conta, como na
+        // "Simular notificação" do painel): não há o que fazer, então confirma o recebimento
+        // com 200 para ele não reenviar. Falha de rede/5xx (502) continua propagando, para o
+        // Mercado Pago tentar de novo mais tarde.
+        if (erro instanceof ErroHttp && erro.situacao === 400) {
+            responderJson(res, 200, { ok: true, ignorado: true });
+            return;
+        }
+        throw erro;
+    }
     if (String(pmp.id) !== dataId) {
         responderJson(res, 200, { ok: true, ignorado: true });
         return;

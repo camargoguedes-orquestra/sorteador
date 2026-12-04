@@ -219,7 +219,9 @@ Fica anotado em `registro_acessos` (rota `estorno`, sem dados pessoais).
 
 Respostas: `MP_WEBHOOK_SECRET` vazio → `401` para tudo; assinatura ausente, inválida ou `ts` velho →
 `401`; pagamentos indisponíveis → `503`; tipo diferente de `payment`, referência desconhecida ou modo
-simulado → `200 {ok, ignorado: true}`; falha ao consultar o Mercado Pago → `502` (para o Mercado Pago
+simulado → `200 {ok, ignorado: true}`; o Mercado Pago responde `4xx` ao consultar o pagamento (pagamento
+inexistente ou de outra conta, como no botão "Simular notificação" do painel) → `200 {ok, ignorado: true}`;
+falha de rede ou `5xx` ao consultar o Mercado Pago → `502` (para o Mercado Pago
 reenviar); limite global de chamadas → `503`; processado → `200`.
 
 ## Banco (SQLite) — tabelas

@@ -33,6 +33,15 @@ function caminhoVideo(config, compromisso, sha256, extensao) {
     return caminho;
 }
 
+/*
+ * Content-Disposition com o nome do arquivo: versão ASCII + versão UTF-8 (RFC 5987).
+ * tipo: 'attachment' (baixar) ou 'inline' (assistir na página).
+ */
+function disposicao(nome, tipo) {
+    const ascii = nome.normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/["\\]/g, '_') || 'video';
+    return (tipo || 'attachment') + '; filename="' + ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(nome);
+}
+
 // Busca o sorteio pelo compromisso (404 se não existe; 410 se a auditoria já foi apagada).
 function sorteioPorCompromisso(ctx, compromisso) {
     const s = ctx.banco.prepare('SELECT * FROM sorteios WHERE compromisso_sha256 = ?').get(compromisso);
@@ -109,6 +118,7 @@ function respostaRegistro(ctx, s) {
 }
 
 module.exports = {
+    disposicao,
     TIPOS_VIDEO,
     CONTEUDO_POR_EXTENSAO,
     pastaVideos,

@@ -212,6 +212,21 @@ Precisa de internet na hora do sorteio. Detalhes, especificação e limites: [do
   débito ou saldo Mercado Pago). Um dia antes do vencimento, quem informou o e-mail recebe um aviso.
 - O registro de auditoria fica público por pelo menos **1 ano** (ou enquanto os vídeos pagos durarem).
 
+### Acompanhar ao vivo
+
+Com o compromisso registrado no servidor, aparece o **link para acompanhar ao vivo**
+(`acompanhar.html#c=<compromisso>`): no quadro do compromisso (tela Preparar), no botão
+**📺 Copiar link ao vivo** da tela Sortear e na própria mensagem para o grupo. Quem abre o link **só vê**:
+
+- a contagem regressiva até o número público e a situação do sorteio (aguardando, ao vivo, concluído);
+- cada prêmio com o número sorteado assim que é revelado (atualiza sozinho a cada 4 segundos);
+- os resultados anulados e o motivo da regra;
+- os vídeos guardados no servidor, para assistir na página ou baixar;
+- os dados da auditoria, o pacote `.json` e o atalho para a conferência completa.
+
+Ninguém consegue alterar nada por esse link. Como o compromisso já é público (vai no QR Code dos
+vídeos), quem o tiver também consegue assistir aos vídeos guardados.
+
 ## Vídeos
 
 - Gravados no próprio navegador (API `MediaRecorder`), em 1080×1920 (em pé) ou 1920×1080 (deitado), com som.
@@ -241,11 +256,13 @@ O site é HTML, CSS e JavaScript puros, sem dependências e sem etapa de build. 
 site/                  o sistema
     index.html
     verificar.html     página pública de conferência do sorteio auditável
+    acompanhar.html    página pública para acompanhar o sorteio ao vivo (só leitura)
     gestao.html        página de gestão do sorteio (vídeos guardados, prazos e pagamento)
     css/estilo.css     tema (papel creme, vinho, rosa, verde, flores)
     js/numeros.js      regras: intervalos, exclusões, sorteio justo, tempos e dígitos da roleta
     js/auditoria.js    sorteio auditável: compromisso, drand, seleção determinística, pacote
     js/verificar.js    lógica da página de conferência
+    js/acompanhar.js   lógica da página "acompanhar ao vivo" (consulta com ETag, vídeos, auditoria)
     js/servidor.js     cliente da API (registro, sincronização e envio de vídeos)
     js/gestao.js       lógica da página de gestão (Payment Brick do Mercado Pago)
     js/vendor/         bibliotecas embutidas (verificação BLS e QR Code; licenças em LICENCAS.txt)

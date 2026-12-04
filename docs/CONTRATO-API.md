@@ -50,6 +50,8 @@ api ──HTTPS──► api.mercadopago.com  /  api.drand.sh
 | `LIMITE_ESCRITAS_POR_MINUTO` | `60` | Requisições POST/PUT por IP por minuto; acima disso, `429` com `Retry-After` |
 | `LIMITE_LEITURAS_POR_MINUTO` | `300` | Requisições GET por IP por minuto |
 | `LIMITE_WEBHOOK_POR_MINUTO` | `60` | Notificações do webhook por IP por minuto |
+| `LIMITE_PUBLICO_POR_MINUTO` | `1200` | `GET /api/publico/:compromisso` por IP por minuto (a página "ao vivo" consulta a cada 4 s, e várias pessoas na mesma rede saem com o mesmo IP) |
+| `LIMITE_VIDEOS_PUBLICOS_POR_MINUTO` | `120` | Pedidos de vídeo público por IP por minuto (o player pede o vídeo em pedaços) |
 | `LIMITE_MP_CONSULTAS_POR_MINUTO` | `60` | Chamadas **globais** ao Mercado Pago para consultas/buscas (acima: `503` amigável) |
 | `LIMITE_MP_CRIACAO_POR_MINUTO` | `40` | Chamadas globais para criar pagamentos e preferências |
 | `LIMITE_MP_WEBHOOK_POR_MINUTO` | `40` | Chamadas globais feitas ao processar o webhook |
@@ -132,8 +134,19 @@ SHA-256 enquanto recebe e recusa se não conferir. Idempotente. Resposta: `{ok, 
   acima do limite `413`.
 
 ### `GET /api/publico/:compromisso` — pacote público (sem autenticação)
-`{ok, pacote, registrado_em_utc, registrado_antes_da_rodada, auditoria_expira_em, videos: [{arquivo, sha256, bytes}]}`.
-Não expõe e-mail, token nem pagamentos.
+`{ok, pacote, registrado_em_utc, registrado_antes_da_rodada, auditoria_expira_em, guarda_videos,
+videos_expiram_em, videos: [{arquivo, sha256, bytes}]}`.
+Não expõe e-mail, token nem pagamentos. Responde com `ETag` (calculado sem o `gerado_em_utc` do
+pacote): com `If-None-Match` igual, devolve `304` sem corpo. É o que a página
+`acompanhar.html#c=<compromisso>` (acompanhar ao vivo) consulta a cada 4 s.
+
+### `GET /api/publico/:compromisso/videos/:sha256` — vídeo público (sem autenticação)
+Entrega um vídeo **guardado** deste sorteio: `inline` (para assistir na página) ou, com `?baixar=1`,
+como anexo. Aceita `Range` de um intervalo (`206` com `Content-Range`; fora do arquivo → `416`), para o
+player avançar o vídeo. `Content-Type` fixo pela extensão, `nosniff`, `Content-Security-Policy:
+default-src 'none'; sandbox` e cache de 1 dia (o nome é o próprio SHA-256). Vídeo que não é deste
+sorteio, apagado ou inexistente → `404`. O compromisso já é público (vai no QR Code e na mensagem do
+grupo), então quem o tem pode assistir aos vídeos guardados; a rota só lê, nunca altera nada.
 
 ### `GET /api/gestao` — situação do sorteio (Bearer)
 `{ok, compromisso, titulo, grupo, registrado_em_utc, guardar_videos, videos_expiram_em, auditoria_expira_em, pago, videos: [{arquivo, sha256, bytes, url, url_ticket}], pagamento: {situacao, detalhe, metodo, valor, simulado, pix?} | null, preco, dias_videos_pagos, mp_public_key, mp_preference_id, modo_pagamento}`
@@ -277,7 +290,8 @@ contêiner `web` precisa de `trusted_proxies` com o endereço do proxy da hosped
 
 ## Limites e erros gerais
 
-Limites por IP: escrita 60/min, leitura 300/min, webhook 60/min (`429`). Corpo JSON ≤ 2 MB (`413`); JSON exige `Content-Type` exatamente `application/json` (com no máximo `; charset=utf-8`) e o vídeo
+Limites por IP: escrita 60/min, leitura 300/min, pacote público 1200/min, vídeo público 120/min,
+webhook 60/min (`429`). Corpo JSON ≤ 2 MB (`413`); JSON exige `Content-Type` exatamente `application/json` (com no máximo `; charset=utf-8`) e o vídeo
 exatamente `video/mp4` ou `video/webm`, sem parâmetros (`415`); parâmetros de rota
 `:compromisso` e `:sha256` = 64 hexadecimais minúsculos (`400`); erro interno → `500` com mensagem
 genérica (sem detalhes).

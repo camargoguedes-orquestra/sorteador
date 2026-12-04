@@ -77,6 +77,11 @@ function lerConfig(env) {
         limiteEscritasPorMinuto: numero(env, 'LIMITE_ESCRITAS_POR_MINUTO', 60, 1, 1000000),
         limiteLeiturasPorMinuto: numero(env, 'LIMITE_LEITURAS_POR_MINUTO', 300, 1, 1000000),
         limiteWebhookPorMinuto: numero(env, 'LIMITE_WEBHOOK_POR_MINUTO', 60, 1, 1000000),
+        // Página pública de acompanhamento ao vivo: várias pessoas na mesma rede (Wi-Fi, operadora)
+        // podem sair com o mesmo IP, por isso o limite é mais folgado que o de leitura.
+        limitePublicoPorMinuto: numero(env, 'LIMITE_PUBLICO_POR_MINUTO', 1200, 1, 1000000),
+        // Pedidos de vídeo público (assistir/baixar) por IP por minuto (o player pede em pedaços).
+        limiteVideosPublicosPorMinuto: numero(env, 'LIMITE_VIDEOS_PUBLICOS_POR_MINUTO', 120, 1, 1000000),
         /*
          * Limites de chamadas à API do Mercado Pago por minuto, em "baldes" GLOBAIS separados
          * (esgotar as consultas não impede criar pagamentos nem processar o webhook) e por IP

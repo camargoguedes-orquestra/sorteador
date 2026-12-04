@@ -85,12 +85,6 @@ async function situacao(ctx, req, res, params, url) {
     });
 }
 
-// Nome para o Content-Disposition: versão ASCII + versão UTF-8 (RFC 5987).
-function disposicao(nome) {
-    const ascii = nome.normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/["\\]/g, '_') || 'video';
-    return 'attachment; filename="' + ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(nome);
-}
-
 // Sorteio dono do vídeo a partir de um ticket (?ticket=&expira=) ou, sem ticket, do Bearer.
 function sorteioDoDownload(ctx, req, url, sha256) {
     if (!url.searchParams.has('ticket')) {
@@ -128,7 +122,7 @@ function baixarVideo(ctx, req, res, params, url) {
     res.writeHead(200, Object.assign({}, CABECALHOS_API, {
         'Content-Type': comum.CONTEUDO_POR_EXTENSAO[v.extensao],
         'Content-Length': info.size,
-        'Content-Disposition': disposicao(v.arquivo),
+        'Content-Disposition': comum.disposicao(v.arquivo),
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'; sandbox"
     }));

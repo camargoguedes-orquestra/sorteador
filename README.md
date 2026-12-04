@@ -224,6 +224,9 @@ Com o compromisso registrado no servidor, aparece o **link para acompanhar ao vi
 - os vídeos guardados no servidor, para assistir na página ou baixar;
 - os dados da auditoria, o pacote `.json` e o atalho para a conferência completa.
 
+Na tela **Sortear**, logo abaixo do botão, aparece **👀 quantas pessoas estão assistindo ao vivo**
+agora (atualiza a cada 5 segundos; quem fecha a página sai da conta em até 15 segundos).
+
 Ninguém consegue alterar nada por esse link. Como o compromisso já é público (vai no QR Code dos
 vídeos), quem o tiver também consegue assistir aos vídeos guardados.
 

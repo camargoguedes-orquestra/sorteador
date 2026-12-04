@@ -35,6 +35,14 @@
     var relogio = null; // próxima consulta
     var linhas = {}; // ordem_sorteio -> elementos da linha do prêmio (atualizados no lugar)
     var jaMostrados = null; // ordens já com número na tela (null antes do primeiro desenho)
+    // Id aleatório desta página aberta: só serve para o organizador ver quantas pessoas assistem.
+    var espectador = (function () {
+        var bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        return Array.prototype.map.call(bytes, function (b) {
+            return (b < 16 ? '0' : '') + b.toString(16);
+        }).join('');
+    })();
 
     // ---------- utilidades ----------
 
@@ -409,7 +417,7 @@
         if (document.hidden) {
             return;
         }
-        S.publicoAoVivo(hash, etag)
+        S.publicoAoVivo(hash, etag, espectador)
             .then(function (r) {
                 falhas = 0;
                 if (!r.naoMudou) {

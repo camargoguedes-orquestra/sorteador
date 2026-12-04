@@ -466,6 +466,51 @@
         return !!(reg && reg.registradoEm && !reg.conflito && !reg.erroFixo);
     }
 
+    /*
+     * Contador "👀 N pessoas assistindo ao vivo" da tela Sortear. Pergunta ao servidor a cada 5 s,
+     * só enquanto a tela Sortear está aberta, a aba está visível e o link ao vivo existe.
+     */
+    var assistindo = { relogio: null, hash: null, numero: null };
+
+    function desenharAssistindo() {
+        var no = $('assistindo');
+        var aud = estado && estado.auditoria;
+        if (!podeAcompanhar(aud) || assistindo.hash !== aud.hash || assistindo.numero === null) {
+            no.hidden = true;
+            return;
+        }
+        var n = assistindo.numero;
+        no.hidden = false;
+        no.classList.toggle('vazio', n === 0);
+        no.textContent = n === 0
+            ? '👀 Ninguém acompanhando ao vivo agora — mande o link 📺'
+            : '👀 ' + n + ' ' + plural(n, 'pessoa assistindo', 'pessoas assistindo') + ' ao vivo agora';
+    }
+
+    function consultarAssistindo() {
+        clearTimeout(assistindo.relogio);
+        var aud = estado && estado.auditoria;
+        if (!podeAcompanhar(aud) || $('tela-sortear').hidden || document.hidden) {
+            desenharAssistindo();
+            return; // volta a consultar quando a tela Sortear abrir de novo (ver mostrarTela)
+        }
+        var hash = aud.hash;
+        S.espectadores(hash)
+            .then(function (r) {
+                if (assistindo.hash !== hash) {
+                    assistindo.hash = hash;
+                }
+                assistindo.numero = typeof r.assistindo === 'number' ? r.assistindo : null;
+            })
+            .catch(function () {
+                /* sem conexão agora: mantém o último número e tenta de novo */
+            })
+            .then(function () {
+                desenharAssistindo();
+                assistindo.relogio = setTimeout(consultarAssistindo, 5000);
+            });
+    }
+
     function urlVerificacao(aud) {
         return baseDoSite() + 'verificar.html#c=' + aud.hash + '&r=' + aud.rodada;
     }
@@ -1828,6 +1873,7 @@
             aba.classList.toggle('ativa', aba.getAttribute('data-tela') === nome);
         });
         if (nome === 'sortear') {
+            consultarAssistindo();
             avisar('');
             desenharSorteio();
             atualizarPalco();
@@ -2115,6 +2161,12 @@
             mudou();
             mostrarTela('preparar');
             setInterval(tiqueAuditoria, 1000);
+            // Aba voltou a ficar visível: retoma o contador de quem está assistindo ao vivo.
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) {
+                    consultarAssistindo();
+                }
+            });
             desenharTextosServidor();
             if (estado.opcoes.auditavel || estado.auditoria) {
                 carregarConfigServidor();

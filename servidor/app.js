@@ -20,6 +20,7 @@ const pagamentos = require('./rotas/pagamentos.js');
 const { servirEstatico } = require('./rotas/estaticos.js');
 const tickets = require('./tickets.js');
 
+const { criarEspectadores } = require('./espectadores.js');
 const { ErroHttp, responderErro, ehHex64, ipDoCliente, iso, registrarLog } = util;
 
 /*
@@ -35,6 +36,7 @@ const ROTAS = [
     ['PUT', /^\/api\/sorteios\/([^/]+)\/videos\/([^/]+)$/, sorteios.enviarVideo, 'escrita'],
     ['GET', /^\/api\/publico\/([^/]+)$/, publico.publico, 'publico'],
     ['GET', /^\/api\/publico\/([^/]+)\/videos\/([^/]+)$/, publico.video, 'videoPublico'],
+    ['GET', /^\/api\/publico\/([^/]+)\/espectadores$/, publico.espectadores, 'publico'],
     ['GET', /^\/api\/gestao$/, gestao.situacao, 'leitura'],
     ['GET', /^\/api\/gestao\/videos\/([^/]+)$/, gestao.baixarVideo, 'leitura'],
     ['POST', /^\/api\/gestao\/videos\/([^/]+)\/ticket$/, gestao.criarTicket, 'escrita'],
@@ -74,6 +76,8 @@ function criarApp(config, opcoes) {
         segredoTickets: tickets.obterSegredo(config)
     };
     ctx.correio = criarCorreio(config, banco, ctx.agora);
+    // Quem está com a página "acompanhar ao vivo" aberta (só em memória).
+    ctx.espectadores = criarEspectadores(ctx.agora);
 
     // Reservas de espaço de envios que estavam em andamento quando o processo parou não valem mais.
     banco.prepare('DELETE FROM reservas_video').run();

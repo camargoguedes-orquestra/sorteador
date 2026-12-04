@@ -136,3 +136,53 @@ test('lerIntervalo: formatos do cabeçalho Range', () => {
     assert.strictEqual(lerIntervalo('bytes=0-1,5-6', 100), null); // vários pedaços: manda o arquivo inteiro
     assert.strictEqual(lerIntervalo('itens=0-1', 100), null);
 });
+
+test('espectadores: cada página aberta conta, quem some sai depois de 15 s, id inválido não conta', async (t) => {
+    const srv = await iniciarServidor();
+    t.after(() => srv.fechar());
+    const r = await registrarSorteio(srv);
+    const c = r.sorteio.compromisso;
+    const quantos = async () => (await pedir(srv.base, 'GET', '/api/publico/' + c + '/espectadores')).dados.assistindo;
+    const id = (n) => n.toString(16).padStart(32, '0');
+
+    assert.strictEqual(await quantos(), 0);
+    // Duas páginas abertas (a mesma página consultando de novo não conta em dobro).
+    await pedir(srv.base, 'GET', '/api/publico/' + c + '?espectador=' + id(1));
+    await pedir(srv.base, 'GET', '/api/publico/' + c + '?espectador=' + id(1));
+    await pedir(srv.base, 'GET', '/api/publico/' + c + '?espectador=' + id(2));
+    assert.strictEqual(await quantos(), 2);
+    // A consulta com ETag (304) também conta como sinal.
+    const etag = (await pedir(srv.base, 'GET', '/api/publico/' + c)).cabecalhos.get('etag');
+    const r304 = await fetch(srv.base + '/api/publico/' + c + '?espectador=' + id(3), { headers: { 'If-None-Match': etag } });
+    assert.strictEqual(r304.status, 304);
+    assert.strictEqual(await quantos(), 3);
+    // Ids fora do formato são ignorados; a consulta sem id não conta.
+    await pedir(srv.base, 'GET', '/api/publico/' + c + '?espectador=nao-e-hex');
+    await pedir(srv.base, 'GET', '/api/publico/' + c);
+    assert.strictEqual(await quantos(), 3);
+
+    // 10 s depois, só a página 1 continua dando sinal; 16 s depois do último sinal das outras, elas saem.
+    srv.relogio.ms += 10 * 1000;
+    await pedir(srv.base, 'GET', '/api/publico/' + c + '?espectador=' + id(1));
+    srv.relogio.ms += 6 * 1000;
+    assert.strictEqual(await quantos(), 1);
+    srv.relogio.ms += 16 * 1000;
+    assert.strictEqual(await quantos(), 0);
+
+    // Outro sorteio tem contagem própria; sorteio inexistente: 404.
+    const outro = await registrarSorteio(srv);
+    await pedir(srv.base, 'GET', '/api/publico/' + outro.sorteio.compromisso + '?espectador=' + id(9));
+    assert.strictEqual(await quantos(), 0);
+    assert.strictEqual((await pedir(srv.base, 'GET', '/api/publico/' + sha256(Buffer.from('x')) + '/espectadores')).status, 404);
+});
+
+test('espectadores: um mesmo IP conta no máximo 20 vezes por sorteio', async (t) => {
+    const srv = await iniciarServidor();
+    t.after(() => srv.fechar());
+    const r = await registrarSorteio(srv);
+    const c = r.sorteio.compromisso;
+    for (let i = 0; i < 30; i++) {
+        await pedir(srv.base, 'GET', '/api/publico/' + c + '?espectador=' + i.toString(16).padStart(32, 'a'));
+    }
+    assert.strictEqual((await pedir(srv.base, 'GET', '/api/publico/' + c + '/espectadores')).dados.assistindo, 20);
+});

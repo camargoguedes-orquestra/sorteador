@@ -183,7 +183,7 @@
      * a cada poucos segundos sem baixar tudo quando nada mudou.
      * Resolve com { naoMudou: true } (304) ou { dados, etag }.
      */
-    function publicoAoVivo(compromisso, etag) {
+    function publicoAoVivo(compromisso, etag, espectador) {
         var controle = typeof AbortController !== 'undefined' ? new AbortController() : null;
         var estourou = false;
         var relogio = setTimeout(function () {
@@ -196,7 +196,9 @@
         if (etag) {
             cabecalhos['If-None-Match'] = etag;
         }
-        return fetch(urlApi('/publico/' + encodeURIComponent(compromisso)), {
+        // "espectador": id aleatório desta página, só para contar quantas pessoas estão assistindo.
+        var consulta = espectador ? '?espectador=' + encodeURIComponent(espectador) : '';
+        return fetch(urlApi('/publico/' + encodeURIComponent(compromisso)) + consulta, {
             method: 'GET',
             headers: cabecalhos,
             cache: 'no-store',
@@ -313,6 +315,10 @@
         // GET /api/publico/:compromisso
         publico: function (compromisso) {
             return pedir('GET', '/publico/' + enc(compromisso));
+        },
+        // GET /api/publico/:compromisso/espectadores — quantas pessoas estão acompanhando ao vivo
+        espectadores: function (compromisso) {
+            return pedir('GET', '/publico/' + enc(compromisso) + '/espectadores', { tempo: 8000 });
         },
         // GET /api/gestao
         gestao: function (token) {

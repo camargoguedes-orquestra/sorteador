@@ -140,6 +140,16 @@ Não expõe e-mail, token nem pagamentos. Responde com `ETag` (calculado sem o `
 pacote): com `If-None-Match` igual, devolve `304` sem corpo. É o que a página
 `acompanhar.html#c=<compromisso>` (acompanhar ao vivo) consulta a cada 4 s.
 
+Com `?espectador=<id>` (32 hexadecimais aleatórios, gerados por cada página aberta), a consulta
+também conta como sinal de "estou assistindo" — inclusive quando a resposta é `304`.
+
+### `GET /api/publico/:compromisso/espectadores` — quantas pessoas assistem ao vivo (sem autenticação)
+`{ok, assistindo}`: quantas páginas `acompanhar.html` deste sorteio deram sinal nos últimos 15 s (a
+página consulta a cada 4 s; aba escondida para de consultar e sai da conta). Fica só na memória do
+processo (reiniciar zera e a conta se refaz em segundos); guarda apenas o id aleatório, o IP e o
+horário do último sinal. Um mesmo IP conta no máximo 20 vezes por sorteio; no máximo 50 000 entradas
+no total. A tela Sortear do sorteador consulta esta rota a cada 5 s.
+
 ### `GET /api/publico/:compromisso/videos/:sha256` — vídeo público (sem autenticação)
 Entrega um vídeo **guardado** deste sorteio: `inline` (para assistir na página) ou, com `?baixar=1`,
 como anexo. Aceita `Range` de um intervalo (`206` com `Content-Range`; fora do arquivo → `416`), para o

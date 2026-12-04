@@ -168,6 +168,67 @@
         return baseDoSite() + 'verificar.html#c=' + compromisso;
     }
 
+    // Página pública para acompanhar o sorteio ao vivo (só leitura).
+    function linkAcompanhar(compromisso) {
+        return baseDoSite() + 'acompanhar.html#c=' + compromisso;
+    }
+
+    // Vídeo guardado no servidor: para assistir na página (inline) ou baixar (baixar = true).
+    function urlVideoPublico(compromisso, sha256, baixar) {
+        return urlApi('/publico/' + encodeURIComponent(compromisso) + '/videos/' + encodeURIComponent(sha256)) + (baixar ? '?baixar=1' : '');
+    }
+
+    /*
+     * GET /api/publico/:compromisso com If-None-Match: para a página "ao vivo" perguntar de novo
+     * a cada poucos segundos sem baixar tudo quando nada mudou.
+     * Resolve com { naoMudou: true } (304) ou { dados, etag }.
+     */
+    function publicoAoVivo(compromisso, etag) {
+        var controle = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var estourou = false;
+        var relogio = setTimeout(function () {
+            estourou = true;
+            if (controle) {
+                controle.abort();
+            }
+        }, TEMPO_PADRAO);
+        var cabecalhos = { Accept: 'application/json' };
+        if (etag) {
+            cabecalhos['If-None-Match'] = etag;
+        }
+        return fetch(urlApi('/publico/' + encodeURIComponent(compromisso)), {
+            method: 'GET',
+            headers: cabecalhos,
+            cache: 'no-store',
+            signal: controle ? controle.signal : undefined
+        })
+            .then(
+                function (resposta) {
+                    if (resposta.status === 304) {
+                        return { naoMudou: true };
+                    }
+                    return resposta.text().then(function (texto) {
+                        var dados = null;
+                        try {
+                            dados = texto ? JSON.parse(texto) : null;
+                        } catch (e) {
+                            dados = null;
+                        }
+                        if (!resposta.ok || !dados || dados.ok === false) {
+                            throw erroDaResposta(resposta.status, dados);
+                        }
+                        return { dados: dados, etag: resposta.headers.get('ETag') };
+                    });
+                },
+                function () {
+                    throw erroDeRede(estourou);
+                }
+            )
+            .finally(function () {
+                clearTimeout(relogio);
+            });
+    }
+
     // ---------- rotas ----------
 
     function enc(texto) {
@@ -227,6 +288,9 @@
         hashDoToken: hashDoToken,
         linkGestao: linkGestao,
         linkVerificacao: linkVerificacao,
+        linkAcompanhar: linkAcompanhar,
+        urlVideoPublico: urlVideoPublico,
+        publicoAoVivo: publicoAoVivo,
 
         // GET /api/saude
         saude: function () {

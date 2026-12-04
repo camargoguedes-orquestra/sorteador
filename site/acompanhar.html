@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Acompanhar sorteio ao vivo · Sorteador</title>
+    <meta name="description" content="Acompanhe o sorteio ao vivo: resultados na hora, vídeos e auditoria. Só para ver, sem poder alterar nada.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 28C4 19 2 12 6 7c3-4 8-3 10 1 2-4 7-5 10-1 4 5 2 12-10 21z' fill='%238E1B3A'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body class="pagina-verificar pagina-acompanhar">
+    <header class="topo topo-verificar">
+        <img class="canto canto-esq" alt="" data-flores>
+        <img class="canto canto-dir" alt="" data-flores>
+        <div class="selo"><span id="tituloSorteio">Sorteio</span></div>
+        <div class="fita"><span id="grupoSorteio">acompanhe ao vivo</span></div>
+    </header>
+
+    <main class="verificar">
+        <!-- Situação do sorteio (aguardando, ao vivo, concluído) -->
+        <article class="cartao aov-situacao-cartao">
+            <div class="aov-topo">
+                <span class="aov-selo" id="seloAoVivo">● AO VIVO</span>
+                <span class="aov-atualizado" id="atualizado"></span>
+            </div>
+            <p class="aov-situacao" id="situacao">Procurando o sorteio…</p>
+            <p class="aov-contagem" id="contagem" hidden></p>
+            <p class="dica" id="frase" hidden></p>
+        </article>
+
+        <!-- Prêmios e resultados, na ordem do sorteio -->
+        <article class="cartao" id="cartaoResultados" hidden>
+            <h2><span class="coracao">♥</span> Resultados</h2>
+            <p class="dica" id="resumo"></p>
+            <ol class="aov-lista" id="listaPremios"></ol>
+        </article>
+
+        <!-- Auditoria -->
+        <article class="cartao" id="cartaoAuditoria" hidden>
+            <h2><span class="coracao">♥</span> Auditoria</h2>
+            <dl class="ver-dados">
+                <dt>Compromisso (SHA-256)</dt>
+                <dd><code id="compromisso"></code></dd>
+                <dt>Registrado no servidor</dt>
+                <dd id="registro"></dd>
+                <dt>Número público (drand)</dt>
+                <dd id="numeroPublico"></dd>
+            </dl>
+            <div class="aud-acoes">
+                <a class="botao verde" id="linkConferir" href="verificar.html" target="_blank" rel="noopener">Conferir a auditoria completa</a>
+                <button type="button" class="botao claro" id="btnBaixarPacote">Baixar pacote de auditoria (.json)</button>
+            </div>
+            <p class="dica">
+                Esta página só mostra o sorteio: ninguém consegue alterar nada por aqui. Os números saem de um
+                número público (drand) que ninguém conhecia antes, e a conferência completa refaz todas as contas no seu navegador.
+            </p>
+        </article>
+    </main>
+
+    <footer class="renda">
+        <p>Sorteador · Orquestra Sistemas · a página se atualiza sozinha</p>
+    </footer>
+
+    <script src="js/arte.js"></script>
+    <script src="js/numeros.js"></script>
+    <script src="js/auditoria.js"></script>
+    <script src="js/servidor.js"></script>
+    <script src="js/acompanhar.js"></script>
+</body>
+</html>

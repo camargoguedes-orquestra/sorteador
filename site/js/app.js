@@ -456,6 +456,16 @@
         return 'https://sorteador.orquestrasistemas.com.br/'; // aberto direto do disco
     }
 
+    // Link público "acompanhar ao vivo": só funciona com o sorteio registrado no servidor.
+    function urlAcompanhar(aud) {
+        return baseDoSite() + 'acompanhar.html#c=' + aud.hash;
+    }
+
+    function podeAcompanhar(aud) {
+        var reg = aud && estado.nuvem[aud.hash];
+        return !!(reg && reg.registradoEm && !reg.conflito && !reg.erroFixo);
+    }
+
     function urlVerificacao(aud) {
         return baseDoSite() + 'verificar.html#c=' + aud.hash + '&r=' + aud.rodada;
     }
@@ -657,6 +667,7 @@
             'O resultado vai sair do número público do drand (rodada ' + aud.rodada + '), que só é sorteado em ' + horarioLocal(A.horarioDaRodada(aud.rodada), true) + '.',
             m.numeros.total.toLocaleString('pt-BR') + ' números concorrendo · ' + m.premios.length + ' ' + plural(m.premios.length, 'prêmio', 'prêmios') + ' · ' + m.suplentes + ' ' + plural(m.suplentes, 'suplente', 'suplentes') + '.',
             linhaRegistroServidor(aud),
+            podeAcompanhar(aud) ? '📺 Acompanhe ao vivo: ' + urlAcompanhar(aud) : null,
             '',
             'Guarde esta mensagem. Depois do sorteio, qualquer pessoa pode conferir em:',
             urlVerificacao(aud)
@@ -1051,6 +1062,11 @@
             $('audLinkGestao').textContent = link;
             $('linkAbrirGestao').href = link;
         }
+        $('audAcompanhar').hidden = !podeAcompanhar(aud);
+        if (podeAcompanhar(aud) && $('audLinkAcompanhar').textContent !== urlAcompanhar(aud)) {
+            $('audLinkAcompanhar').textContent = urlAcompanhar(aud);
+            $('linkAbrirAcompanhar').href = urlAcompanhar(aud);
+        }
         var avisoEmail = $('audEmailEnviado');
         avisoEmail.hidden = !reg.email;
         if (reg.email) {
@@ -1199,6 +1215,7 @@
         faixa.textContent = aud ? '🔒 Sorteio auditável · ' + situacaoAuditoria() + notaServidor : '🔒 Modo auditável ligado: gere o compromisso na tela Preparar.';
         $('btnBaixarPacote2').hidden = !aud && !estado.auditoriasEncerradas.length;
         $('linkVerificar').hidden = !aud;
+        $('btnCopiarAcompanhar2').hidden = !podeAcompanhar(aud);
         if (aud) {
             $('linkVerificar').href = urlVerificacao(aud);
         }
@@ -1966,6 +1983,16 @@
         $('btnDesistir').addEventListener('click', desistirCompromisso);
         $('btnBaixarPacote1').addEventListener('click', baixarPacote);
         $('btnBaixarPacote2').addEventListener('click', baixarPacote);
+        // Copiar o link "acompanhar ao vivo" (tela Preparar e tela Sortear).
+        [['btnCopiarAcompanhar', 'Copiar link ao vivo'], ['btnCopiarAcompanhar2', '📺 Copiar link ao vivo']].forEach(function (b) {
+            $(b[0]).addEventListener('click', function () {
+                var aud = estado.auditoria;
+                if (!podeAcompanhar(aud)) {
+                    return;
+                }
+                copiarTexto(urlAcompanhar(aud), $(b[0]), 'Copiado ✓ — mande para quem vai assistir', b[1], 'Copie o link para acompanhar ao vivo:');
+            });
+        });
         $('btnCopiarCompromisso').addEventListener('click', function () {
             var texto = mensagemCompromisso();
             var botao = $('btnCopiarCompromisso');

@@ -1589,3 +1589,174 @@ a:focus-visible {
     display: block;
     margin-top: 8px;
 }
+
+/* ---------- página "acompanhar ao vivo" (acompanhar.html) ---------- */
+
+.pagina-acompanhar .selo span {
+    overflow-wrap: anywhere;
+}
+.aov-topo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.aov-selo {
+    display: inline-block;
+    padding: 4px 14px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    background: var(--linha);
+    color: var(--texto);
+}
+.aov-selo.ao-vivo {
+    background: var(--vinho);
+    color: #fff;
+    animation: aov-pulsar 1.6s ease-in-out infinite;
+}
+.aov-selo.aguardando {
+    background: #fff4d6;
+    color: #6b4a00;
+}
+.aov-selo.concluido {
+    background: var(--verde);
+    color: #fff;
+}
+.aov-selo.cancelado {
+    background: var(--rosa-claro);
+    color: var(--vinho-escuro);
+}
+@keyframes aov-pulsar {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(142, 27, 58, 0.45); }
+    50% { box-shadow: 0 0 0 8px rgba(142, 27, 58, 0); }
+}
+.aov-atualizado {
+    font-size: 13px;
+    color: var(--texto-suave);
+}
+.aov-situacao {
+    margin: 14px 0 0;
+    font-size: 19px;
+}
+.aov-situacao.ok {
+    color: var(--verde);
+}
+.aov-situacao.pendente {
+    color: var(--vinho);
+}
+.aov-contagem {
+    margin: 8px 0 0;
+    font-family: var(--titulo);
+    font-weight: 900;
+    font-size: 34px;
+    color: var(--vinho);
+}
+.aov-lista {
+    list-style: none;
+    margin: 14px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.aov-premio {
+    border: 2px solid var(--linha);
+    border-radius: 18px;
+    padding: 12px 16px;
+    background: #fff;
+}
+.aov-premio.sorteado {
+    border-color: var(--rosa);
+    background: var(--rosa-claro);
+}
+.aov-premio.novo {
+    animation: aov-novo 1.2s ease-out 3;
+}
+@keyframes aov-novo {
+    0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(210, 162, 76, 0.8); }
+    40% { transform: scale(1.02); box-shadow: 0 0 0 10px rgba(210, 162, 76, 0.25); }
+    100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(210, 162, 76, 0); }
+}
+.aov-premio-cabeca {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.aov-premio-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.aov-posicao {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--verde);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+.aov-nome {
+    font-family: var(--titulo);
+    font-weight: 800;
+    font-size: 20px;
+    color: var(--vinho);
+    overflow-wrap: anywhere;
+}
+.aov-numero {
+    flex: none;
+    font-size: 15px;
+    color: var(--texto-suave);
+    font-style: italic;
+}
+.aov-numero.saiu {
+    font-family: var(--titulo);
+    font-weight: 900;
+    font-style: normal;
+    font-size: 40px;
+    line-height: 1;
+    color: var(--vinho);
+}
+.aov-nota {
+    margin: 6px 0 0;
+    font-size: 14px;
+    color: var(--texto-suave);
+}
+.aov-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.aov-acoes:not(:empty) {
+    margin-top: 10px;
+}
+.aov-video {
+    display: block;
+    width: 100%;
+    max-height: 70vh;
+    margin-top: 10px;
+    border-radius: 14px;
+    background: #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aov-selo.ao-vivo,
+    .aov-premio.novo {
+        animation: none;
+    }
+}
+
+/* Link "acompanhar ao vivo" no sorteador (mesma moldura do link de gestão, em verde). */
+.aud-acompanhar {
+    margin-top: 14px;
+    background: #fff;
+    border: 2px solid var(--verde-claro);
+    border-radius: 18px;
+    padding: 12px 16px 4px;
+}
+.aud-acompanhar .dica {
+    margin: 10px 0 8px;
+    font-size: 14px;
+}

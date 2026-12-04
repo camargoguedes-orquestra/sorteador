@@ -172,6 +172,19 @@
                                     <span id="audEmailEnviado" hidden></span>
                                 </p>
                             </div>
+                            <!-- Link público para acompanhar o sorteio ao vivo (só leitura). -->
+                            <div class="aud-acompanhar" id="audAcompanhar" hidden>
+                                <div class="aud-rotulo">📺 Link para acompanhar ao vivo</div>
+                                <code class="aud-hash aud-link" id="audLinkAcompanhar"></code>
+                                <div class="aud-acoes">
+                                    <button type="button" class="botao verde" id="btnCopiarAcompanhar">Copiar link ao vivo</button>
+                                    <a class="botao claro" id="linkAbrirAcompanhar" href="acompanhar.html" target="_blank" rel="noopener">Abrir</a>
+                                </div>
+                                <p class="dica">
+                                    Mande para quem quiser assistir: os resultados aparecem na hora, com os vídeos (quando guardados) e a auditoria.
+                                    Quem abre este link <b>só vê</b>: não consegue alterar nada.
+                                </p>
+                            </div>
                         </div>
                         <div class="aud-acoes">
                             <button type="button" class="botao" id="btnCopiarCompromisso">Copiar mensagem para o grupo</button>
@@ -214,6 +227,7 @@
                         <div class="acoes-resultado">
                             <button type="button" class="botao claro" id="btnCopiar">Copiar resultado</button>
                             <button type="button" class="botao claro" id="btnBaixarPacote2" hidden>Baixar pacote de auditoria</button>
+                            <button type="button" class="botao verde" id="btnCopiarAcompanhar2" hidden title="Link para outras pessoas acompanharem o sorteio ao vivo, sem poder alterar nada">📺 Copiar link ao vivo</button>
                             <a class="botao claro" id="linkVerificar" href="verificar.html" target="_blank" rel="noopener" hidden>Página de verificação</a>
                             <button type="button" class="botao claro perigo" id="btnRecomecar" title="Apaga todos os resultados e vídeos; todos os números voltam a concorrer">Anular todos os sorteios</button>
                         </div>

@@ -33,7 +33,8 @@ const ROTAS = [
     ['POST', /^\/api\/sorteios$/, sorteios.registrar, 'escrita'],
     ['PUT', /^\/api\/sorteios\/([^/]+)$/, sorteios.atualizar, 'escrita'],
     ['PUT', /^\/api\/sorteios\/([^/]+)\/videos\/([^/]+)$/, sorteios.enviarVideo, 'escrita'],
-    ['GET', /^\/api\/publico\/([^/]+)$/, publico.publico, 'leitura'],
+    ['GET', /^\/api\/publico\/([^/]+)$/, publico.publico, 'publico'],
+    ['GET', /^\/api\/publico\/([^/]+)\/videos\/([^/]+)$/, publico.video, 'videoPublico'],
     ['GET', /^\/api\/gestao$/, gestao.situacao, 'leitura'],
     ['GET', /^\/api\/gestao\/videos\/([^/]+)$/, gestao.baixarVideo, 'leitura'],
     ['POST', /^\/api\/gestao\/videos\/([^/]+)\/ticket$/, gestao.criarTicket, 'escrita'],
@@ -65,7 +66,9 @@ function criarApp(config, opcoes) {
         limitadores: {
             escrita: util.criarLimitador(config.limiteEscritasPorMinuto, 60 * 1000),
             leitura: util.criarLimitador(config.limiteLeiturasPorMinuto, 60 * 1000),
-            webhook: util.criarLimitador(config.limiteWebhookPorMinuto, 60 * 1000)
+            webhook: util.criarLimitador(config.limiteWebhookPorMinuto, 60 * 1000),
+            publico: util.criarLimitador(config.limitePublicoPorMinuto, 60 * 1000),
+            videoPublico: util.criarLimitador(config.limiteVideosPublicosPorMinuto, 60 * 1000)
         },
         // Segredo dos links curtos de download (ver tickets.js).
         segredoTickets: tickets.obterSegredo(config)

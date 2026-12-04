@@ -1583,3 +1583,9 @@ a:focus-visible {
         transition: none;
     }
 }
+
+/* Aviso de resultados anteriores guardados no navegador (tela Preparar). */
+#avisoAnteriores .botao {
+    display: block;
+    margin-top: 8px;
+}

@@ -8,6 +8,9 @@
  *                                                  perguntar de novo sem baixar tudo (304)
  *   GET /api/publico/:compromisso/videos/:sha256   assiste (inline, aceita Range) ou baixa (?baixar=1)
  *                                                  um vídeo guardado deste sorteio
+ *   GET /api/publico/:compromisso/espectadores     quantas pessoas estão com a página "ao vivo" aberta
+ *                                                  (cada página manda ?espectador=<id> na consulta
+ *                                                  do pacote; ver espectadores.js)
  *
  * O compromisso já é público por natureza (vai no QR Code do vídeo e é publicado no grupo antes do
  * sorteio): quem o tem pode acompanhar o sorteio, conferir a auditoria e ver os vídeos guardados.
@@ -17,7 +20,7 @@
 
 const fs = require('node:fs');
 const crypto = require('node:crypto');
-const { ErroHttp, CABECALHOS_API, responderJson } = require('../util.js');
+const { ErroHttp, CABECALHOS_API, responderJson, ipDoCliente } = require('../util.js');
 const comum = require('./comum.js');
 const { version: VERSAO } = require('../package.json');
 
@@ -41,8 +44,12 @@ function config(ctx, req, res) {
     });
 }
 
-function publico(ctx, req, res, params) {
+function publico(ctx, req, res, params, url) {
     const s = comum.sorteioPorCompromisso(ctx, params[0]);
+    // A página "acompanhar ao vivo" se identifica com um id aleatório: conta como espectador.
+    if (url && url.searchParams.has('espectador')) {
+        ctx.espectadores.sinal(s.compromisso_sha256, url.searchParams.get('espectador'), ipDoCliente(req));
+    }
     // Só campos públicos: nada de e-mail, hash do token ou pagamentos.
     const resposta = {
         ok: true,
@@ -143,4 +150,10 @@ function video(ctx, req, res, params, url) {
     leitura.pipe(res);
 }
 
-module.exports = { saude, config, publico, video, lerIntervalo };
+// Quantas pessoas estão acompanhando ao vivo agora (número só; nada sobre quem são).
+function espectadores(ctx, req, res, params) {
+    const s = comum.sorteioPorCompromisso(ctx, params[0]);
+    responderJson(res, 200, { ok: true, assistindo: ctx.espectadores.quantos(s.compromisso_sha256) });
+}
+
+module.exports = { saude, config, publico, video, espectadores, lerIntervalo };

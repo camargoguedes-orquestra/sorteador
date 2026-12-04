@@ -1760,3 +1760,20 @@ a:focus-visible {
     margin: 10px 0 8px;
     font-size: 14px;
 }
+
+/* Contador "👀 N pessoas assistindo ao vivo" na tela Sortear. */
+.assistindo {
+    margin: 12px 0 0;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--vinho);
+    color: #fff;
+    font-weight: 800;
+    font-size: 15px;
+    text-align: center;
+}
+.assistindo.vazio {
+    background: var(--verde-claro);
+    color: var(--verde);
+    font-weight: 600;
+}

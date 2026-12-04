@@ -38,7 +38,20 @@ async function notificacao(ctx, req, res, params, url) {
     }
     const valida = mp.assinaturaValida(config.mpWebhookSecret, req.headers['x-signature'], req.headers['x-request-id'], dataId, ctx.agora());
     if (!valida) {
-        registrarLog('aviso', 'Webhook com assinatura inválida ou antiga recusado');
+        // Diagnóstico sem segredos: o que veio na requisição e por que a assinatura não confere.
+        const cab = String(req.headers['x-signature'] || '');
+        const tsTxt = (/(?:^|,)\s*ts=(\d+)/.exec(cab) || [])[1] || '';
+        const tsMs = tsTxt ? (Number(tsTxt) > 1e12 ? Number(tsTxt) : Number(tsTxt) * 1000) : 0;
+        registrarLog('aviso', 'Webhook com assinatura inválida ou antiga recusado', {
+            parametros: Array.from(url.searchParams.keys()).join(','),
+            tem_assinatura: !!req.headers['x-signature'],
+            tem_request_id: !!req.headers['x-request-id'],
+            partes_assinatura: cab.split(',').map(function (x) { return x.split('=')[0].trim(); }).join(','),
+            id_origem: url.searchParams.get('data.id') ? 'data.id' : url.searchParams.get('id') ? 'id' : idCorpo ? 'corpo' : 'nenhum',
+            id_igual_corpo: idCorpo ? String(idCorpo) === dataId : null,
+            idade_ts_s: tsMs ? Math.round((ctx.agora() - tsMs) / 1000) : null,
+            tipo: tipo
+        });
         throw new ErroHttp(401, 'Assinatura inválida.');
     }
     if (config.modoPagamento === 'indisponivel') {
